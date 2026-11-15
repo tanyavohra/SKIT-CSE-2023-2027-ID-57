@@ -6,6 +6,53 @@ const User = require("../models/User");
 
 const router = express.Router();
 
+const normalize = (value) => String(value || "").trim().toLocaleLowerCase();
+
+function scoreMatch(student, alumni) {
+  const reasons = [];
+  let score = 0;
+  let availableWeight = 0;
+
+  if (student.branch && alumni.branch) {
+    availableWeight += 25;
+    if (normalize(student.branch) === normalize(alumni.branch)) {
+      score += 25;
+      reasons.push("Same branch");
+    }
+  }
+
+  if (Number.isFinite(student.graduationYear) && Number.isFinite(alumni.graduationYear)) {
+    availableWeight += 20;
+    const yearsApart = Math.abs(student.graduationYear - alumni.graduationYear);
+    const points = yearsApart === 0 ? 20 : yearsApart <= 1 ? 15 : yearsApart <= 2 ? 10 : yearsApart <= 3 ? 5 : 0;
+    score += points;
+    if (yearsApart <= 3) reasons.push(`${yearsApart === 0 ? "Same" : `${yearsApart} year${yearsApart === 1 ? "" : "s"} apart`} graduation year`);
+  }
+
+  const studentSkills = new Set((student.skills || []).map(normalize).filter(Boolean));
+  const alumniSkills = new Set((alumni.skills || []).map(normalize).filter(Boolean));
+  if (studentSkills.size && alumniSkills.size) {
+    availableWeight += 25;
+    const overlap = [...studentSkills].filter((skill) => alumniSkills.has(skill));
+    const similarity = overlap.length / new Set([...studentSkills, ...alumniSkills]).size;
+    const points = similarity >= 0.5 ? 25 : similarity >= 0.3 ? 15 : similarity >= 0.1 ? 8 : 0;
+    score += points;
+    if (overlap.length) reasons.push(`Shared skills: ${overlap.slice(0, 4).join(", ")}`);
+  }
+
+  if (student.location && alumni.location) {
+    availableWeight += 10;
+    const studentCity = normalize(student.location).split(",")[0];
+    const alumniCity = normalize(alumni.location).split(",")[0];
+    if (studentCity === alumniCity) {
+      score += 10;
+      reasons.push("Same location");
+    }
+  }
+
+  return { score: availableWeight ? Math.round((score / availableWeight) * 100) : 0, reasons };
+}
+
 
 /* ------------------------------ Search helpers ------------------------------ */
 
@@ -118,6 +165,38 @@ router.get("/directory", authMiddleware, async (req, res) => {
     return res.status(500).json({
       message: "Server error while fetching alumni directory",
     });
+  }
+});
+
+// GET /api/profile/recommendations — explainable student-to-alumni matches
+router.get("/recommendations", authMiddleware, async (req, res) => {
+  try {
+    const currentUser = await User.findById(req.userId).select("role").lean();
+    if (!currentUser || currentUser.role !== "student") {
+      return res.status(403).json({ message: "Alumni recommendations are available to student accounts." });
+    }
+
+    const student = await Profile.findOne({ userId: req.userId })
+      .select("graduationYear branch location skills")
+      .lean();
+    if (!student) return res.status(404).json({ message: "Complete your profile to get alumni recommendations." });
+
+    const alumniIds = await User.find({ role: "alumni", _id: { $ne: req.userId } }).distinct("_id");
+    const profiles = await Profile.find({ userId: { $in: alumniIds } })
+      .select("userId bio graduationYear branch college currentCompany currentRole location skills profilePicture")
+      .populate("userId", "fullName role")
+      .lean();
+
+    const recommendations = profiles
+      .map((profile) => ({ profile, ...scoreMatch(student, profile) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 20)
+      .map(({ profile, score, reasons }) => ({ ...profile, matchScore: score, matchReasons: reasons }));
+
+    return res.status(200).json({ recommendations });
+  } catch (error) {
+    console.error("Alumni recommendations error:", error.message);
+    return res.status(500).json({ message: "Server error while finding alumni recommendations." });
   }
 });
 

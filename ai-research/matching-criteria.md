@@ -1,5 +1,11 @@
 # AI Matching Criteria
 
+## Implemented MVP
+
+The current app collects branch, graduation year, skills, and location on profiles. Its first recommendations version uses only those fields, normalizes the available criteria to a 0–100 score, ranks alumni profiles, and displays matching reasons. It does not claim semantic AI or use profile fields the app does not collect. Missing fields are excluded from the denominator. Career-domain/interests and mentor availability remain future criteria until those fields are collected.
+
+Current weights: branch 25, graduation-year proximity 20, skills overlap 25, and same-city location 10. The score is rescaled across criteria present on both profiles.
+
 ## Matching Score Calculation
 
 The AI matching algorithm computes a **compatibility score** (0-100) based on weighted criteria:

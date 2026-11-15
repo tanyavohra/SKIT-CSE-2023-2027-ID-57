@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, BriefcaseBusiness, ChevronDown, Home, LogOut, User } from "lucide-react";
+import { Bell, BriefcaseBusiness, ChevronDown, Home, LogOut, Sparkles, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import logo from "../assets/alumni-connect-logo.png";
 import { resolveImageUrl } from "../utils/profileFields";
@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { to: "/mentorship", label: "Mentorship" },
   { to: "/events", label: "Events & Chapters" },
   { to: "/directory", label: "Directory" },
+  { to: "/recommendations", label: "For You", icon: Sparkles },
 ];
 
 const FOOTER_LINKS = ["Features", "Documentation", "Pricing", "Privacy Policy", "Terms of Service"];
@@ -137,6 +138,9 @@ function ProfileMenu() {
 }
 
 export default function AppLayout() {
+  const { user } = useAuth();
+  const navItems = NAV_ITEMS.filter((item) => item.to !== "/recommendations" || user?.role === "student");
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f8f9ff] text-[#0b1c30]">
       {/* Header */}
@@ -160,7 +164,7 @@ export default function AppLayout() {
 
           {/* Center navigation (desktop) */}
           <nav className="hidden md:flex items-center gap-1 bg-[#eff4ff] p-1 rounded-xl border border-[#c6c6cd]/30">
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+            {navItems.map(({ to, label, icon: Icon }) => (
               <NavLink key={to} to={to} end className={navClass}>
                 {Icon && <Icon size={16} />}
                 {label}
@@ -190,7 +194,7 @@ export default function AppLayout() {
 
         {/* Navigation (mobile) */}
         <nav className="md:hidden border-t border-[#c6c6cd]/30 px-4 py-2 flex items-center gap-1 overflow-x-auto">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} end className={navClass}>
               {Icon && <Icon size={16} />}
               <span className="whitespace-nowrap">{label}</span>
