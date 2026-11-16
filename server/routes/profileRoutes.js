@@ -177,21 +177,80 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
     }
 
     const student = await Profile.findOne({ userId: req.userId })
-      .select("graduationYear branch location skills")
+      .select("graduationYear branch location skills interests experienceLevel jobPreference")
       .lean();
     if (!student) return res.status(404).json({ message: "Complete your profile to get alumni recommendations." });
 
     const alumniIds = await User.find({ role: "alumni", _id: { $ne: req.userId } }).distinct("_id");
     const profiles = await Profile.find({ userId: { $in: alumniIds } })
-      .select("userId bio graduationYear branch college currentCompany currentRole location skills profilePicture")
+      .select("userId bio graduationYear branch college currentCompany currentRole location skills interests careerDomain isOpenToMentoring profilePicture")
       .populate("userId", "fullName role")
       .lean();
 
-    const recommendations = profiles
-      .map((profile) => ({ profile, ...scoreMatch(student, profile) }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 20)
-      .map(({ profile, score, reasons }) => ({ ...profile, matchScore: score, matchReasons: reasons }));
+    let recommendations;
+    const serviceUrl = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
+    const serviceToken = process.env.AI_SERVICE_TOKEN;
+    if (serviceToken) {
+      try {
+        const response = await fetch(`${serviceUrl.replace(/\/$/, "")}/match`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Internal-Token": serviceToken,
+          },
+          body: JSON.stringify({
+            student: {
+              id: String(req.userId),
+              skills: student.skills || [],
+              interests: student.interests || [],
+              experienceLevel: student.experienceLevel || "",
+              jobPreference: student.jobPreference || "",
+            },
+            alumni: profiles.map((profile) => ({
+              id: String(profile.userId?._id || profile.userId),
+              skills: profile.skills || [],
+              interests: profile.interests || [],
+              careerDomain: profile.careerDomain || "",
+              currentRole: profile.currentRole || "",
+              isOpenToMentoring: profile.isOpenToMentoring === true,
+            })),
+          }),
+          signal: AbortSignal.timeout(25000),
+        });
+
+        const result = await response.json().catch(() => ({}));
+        if (response.ok && Array.isArray(result.matches)) {
+          const profilesByUserId = new Map(
+            profiles.map((profile) => [String(profile.userId?._id || profile.userId), profile])
+          );
+          recommendations = result.matches
+            .map((match) => {
+              const profile = profilesByUserId.get(String(match.id));
+              if (!profile || profile.isOpenToMentoring !== true) return null;
+              return {
+                ...profile,
+                matchScore: match.matchScore,
+                matchReasons: Array.isArray(match.matchReasons) ? match.matchReasons : [],
+              };
+            })
+            .filter(Boolean)
+            .slice(0, 20);
+        } else {
+          console.warn(`AI mentor matching returned HTTP ${response.status}; using local scoring.`);
+        }
+      } catch (error) {
+        console.warn(`AI mentor matching unavailable (${error.name}); using local scoring.`);
+      }
+    }
+
+    if (!recommendations) {
+      recommendations = profiles
+        .filter((profile) => profile.isOpenToMentoring === true)
+        .map((profile) => ({ profile, ...scoreMatch(student, profile) }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 20)
+        .map(({ profile, score, reasons }) => ({ ...profile, matchScore: score, matchReasons: reasons }));
+    }
 
     return res.status(200).json({ recommendations });
   } catch (error) {

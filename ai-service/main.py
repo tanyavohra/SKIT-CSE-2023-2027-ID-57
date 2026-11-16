@@ -1,10 +1,12 @@
 import hmac
 import os
 import re
+from functools import lru_cache
 from typing import Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from dotenv import load_dotenv
 
@@ -84,10 +86,94 @@ class ChatResponse(BaseModel):
     reply: str
 
 
+class MatchProfile(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str = Field(min_length=1, max_length=100)
+    skills: list[str] = Field(default_factory=list, max_length=50)
+    interests: list[str] = Field(default_factory=list, max_length=50)
+    experienceLevel: str = Field(default="", max_length=80)
+    jobPreference: str = Field(default="", max_length=80)
+    careerDomain: str = Field(default="", max_length=120)
+    currentRole: str = Field(default="", max_length=120)
+    isOpenToMentoring: bool = False
+
+
+class MatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student: MatchProfile
+    alumni: list[MatchProfile] = Field(max_length=2000)
+
+
+class MatchItem(BaseModel):
+    id: str
+    matchScore: int = Field(ge=0, le=100)
+    matchReasons: list[str]
+
+
+class MatchResponse(BaseModel):
+    matches: list[MatchItem]
+
+
 async def require_internal_token(x_internal_token: str | None = Header(default=None)) -> None:
     expected = os.getenv("AI_SERVICE_TOKEN", "")
     if not expected or not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+@lru_cache(maxsize=2)
+def load_matching_model(model_id: str):
+    from sentence_transformers import SentenceTransformer
+
+    return SentenceTransformer(model_id)
+
+
+def profile_text(profile: MatchProfile, *, student: bool) -> str:
+    """Build semantic text from fields the profile editor currently collects."""
+    if student:
+        values = [
+            f"Skills: {', '.join(profile.skills)}",
+            f"Career interests: {', '.join(profile.interests)}",
+            f"Experience level: {profile.experienceLevel}",
+            f"Career preference: {profile.jobPreference}",
+        ]
+    else:
+        values = [
+            f"Skills: {', '.join(profile.skills)}",
+            f"Mentoring interests and areas they can help with: {', '.join(profile.interests)}",
+            f"Career domain: {profile.careerDomain}",
+            f"Current role: {profile.currentRole}",
+        ]
+    return ". ".join(value for value in values if value.split(": ", 1)[-1].strip())
+
+
+def shared_terms(first: list[str], second: list[str]) -> list[str]:
+    second_by_key = {value.strip().casefold(): value.strip() for value in second if value.strip()}
+    return list(
+        dict.fromkeys(
+            second_by_key[value.strip().casefold()]
+            for value in first
+            if value.strip() and value.strip().casefold() in second_by_key
+        )
+    )
+
+
+def score_profiles(student: MatchProfile, alumni: list[MatchProfile], embeddings) -> list[MatchItem]:
+    student_embedding = embeddings[0]
+    matches = []
+    for index, profile in enumerate(alumni, start=1):
+        similarity = float(embeddings[index] @ student_embedding)
+        score = max(0, min(100, round(similarity * 100)))
+        reasons = []
+        skills = shared_terms(student.skills, profile.skills)
+        interests = shared_terms(student.interests, profile.interests)
+        if skills:
+            reasons.append(f"Shared skills: {', '.join(skills[:4])}")
+        if interests:
+            reasons.append(f"Shared interests: {', '.join(interests[:4])}")
+        matches.append(MatchItem(id=profile.id, matchScore=score, matchReasons=reasons))
+    return sorted(matches, key=lambda match: (-match.matchScore, match.id))
 
 
 def classify_latest_message(text: str) -> str | None:
@@ -111,6 +197,40 @@ def classify_latest_message(text: str) -> str | None:
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/match", response_model=MatchResponse, dependencies=[Depends(require_internal_token)])
+async def match(request: MatchRequest) -> MatchResponse:
+    candidates = [
+        profile
+        for profile in request.alumni
+        if profile.id != request.student.id and profile.isOpenToMentoring
+    ]
+    if not candidates:
+        return MatchResponse(matches=[])
+
+    model_id = os.getenv("MATCHING_MODEL_ID", "").strip()
+    if not model_id:
+        raise HTTPException(status_code=503, detail="Mentor matching model is not configured.")
+
+    texts = [profile_text(request.student, student=True)] + [
+        profile_text(profile, student=False) for profile in candidates
+    ]
+    try:
+        model = await run_in_threadpool(load_matching_model, model_id)
+        embeddings = await run_in_threadpool(
+            model.encode,
+            texts,
+            normalize_embeddings=True,
+            show_progress_bar=False,
+            convert_to_numpy=True,
+        )
+        return MatchResponse(matches=score_profiles(request.student, candidates, embeddings))
+    except HTTPException:
+        raise
+    except Exception as error:
+        print(f"Mentor matching failed: {type(error).__name__}", flush=True)
+        raise HTTPException(status_code=503, detail="Mentor matching is temporarily unavailable.") from None
 
 
 @app.post("/chat", response_model=ChatResponse, dependencies=[Depends(require_internal_token)])
