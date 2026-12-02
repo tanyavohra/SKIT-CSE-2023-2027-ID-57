@@ -43,9 +43,28 @@ router.post("/chat", authMiddleware, async (req, res) => {
   const windowStart = new Date(windowStartMs);
   const resetAt = windowStartMs + WINDOW_MS;
   const retryAfterSeconds = Math.max(1, Math.ceil((resetAt - now) / 1000));
+  let usage;
+  let reservationHeld = false;
+
+  const releaseReservation = async () => {
+    if (!reservationHeld) return;
+    reservationHeld = false;
+
+    try {
+      const result = await ChatRateLimit.updateOne(
+        { userId: req.userId, windowStart, count: { $gt: 0 } },
+        { $inc: { count: -1 } }
+      );
+      if (result.modifiedCount) {
+        usage.count -= 1;
+        res.set("X-RateLimit-Remaining", String(Math.max(0, MAX_REQUESTS_PER_WINDOW - usage.count)));
+      }
+    } catch (error) {
+      console.error("Could not release failed career chat rate limit reservation:", error.message);
+    }
+  };
 
   try {
-    let usage;
     try {
       usage = await ChatRateLimit.findOneAndUpdate(
         { userId: req.userId, windowStart },
@@ -55,6 +74,7 @@ router.post("/chat", authMiddleware, async (req, res) => {
         },
         { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
       );
+      reservationHeld = true;
     } catch (error) {
       // Concurrent first requests can race to create the same unique bucket.
       if (error.code !== 11000) throw error;
@@ -63,6 +83,7 @@ router.post("/chat", authMiddleware, async (req, res) => {
         { $inc: { count: 1 } },
         { returnDocument: "after" }
       );
+      reservationHeld = true;
     }
 
     res.set("X-RateLimit-Limit", String(MAX_REQUESTS_PER_WINDOW));
@@ -70,6 +91,7 @@ router.post("/chat", authMiddleware, async (req, res) => {
     res.set("X-RateLimit-Reset", String(Math.ceil(resetAt / 1000)));
 
     if (usage.count > MAX_REQUESTS_PER_WINDOW) {
+      await releaseReservation();
       res.set("Retry-After", String(retryAfterSeconds));
       return res.status(429).json({
         message: "You’ve reached the chat limit. Please try again in a moment.",
@@ -80,6 +102,7 @@ router.post("/chat", authMiddleware, async (req, res) => {
     const serviceUrl = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
     const serviceToken = process.env.AI_SERVICE_TOKEN;
     if (!serviceToken) {
+      await releaseReservation();
       return res.status(503).json({ message: "Career guidance is not configured yet." });
     }
 
@@ -94,7 +117,8 @@ router.post("/chat", authMiddleware, async (req, res) => {
     });
 
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
+    if (!response.ok || typeof result.reply !== "string" || !result.reply.trim()) {
+      await releaseReservation();
       const status = response.status === 503 ? 503 : 502;
       return res.status(status).json({
         message: status === 503
@@ -103,8 +127,10 @@ router.post("/chat", authMiddleware, async (req, res) => {
       });
     }
 
+    reservationHeld = false;
     return res.status(200).json({ reply: result.reply });
   } catch (error) {
+    await releaseReservation();
     if (error.name === "TimeoutError" || error.name === "AbortError") {
       return res.status(504).json({ message: "The reply took too long. Please try again." });
     }

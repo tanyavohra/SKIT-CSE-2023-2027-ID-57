@@ -167,7 +167,7 @@ export default function CareerGuidance() {
             </button>
           </form>
           <p className="mt-3 text-center text-xs leading-5 text-[#747780]">
-            Career guidance only. Replies are AI-generated and may be inaccurate; verify important details. Don’t share passwords or financial credentials. Alumni Connect doesn’t store this chat; messages are processed by Hugging Face inference.
+            Career guidance only. Replies are AI-generated and may be inaccurate; verify important details. Don’t share passwords or financial credentials. Alumni Connect doesn’t store this chat; messages are processed by OpenRouter.
           </p>
         </div>
       </section>
