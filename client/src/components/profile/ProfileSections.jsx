@@ -10,6 +10,7 @@ import {
   Medal,
   Pencil,
   Rocket,
+  Target,
   BookOpen,
   Trophy,
   Users,
@@ -21,10 +22,12 @@ import {
   getFieldMap,
   isEmptyValue,
   isHttpUrl,
+  hideRestrictedFields,
 } from "../../utils/profileFields";
 
 const ICONS = {
   about: FileText,
+  goals: Target,
   education: GraduationCap,
   skills: Wrench,
   interests: Lightbulb,
@@ -159,7 +162,8 @@ function SectionCard({ section, isOwn, onEdit, children }) {
 export default function ProfileSections({ role, profile, isOwn, onEdit }) {
   const fieldMap = getFieldMap(role);
   const sections = SECTIONS_BY_ROLE[role] || SECTIONS_BY_ROLE.student;
-  const data = profile || {};
+  // API key names -> form key names, minus fields private to the viewer.
+  const data = hideRestrictedFields(profile, isOwn);
 
   return (
     <div className="space-y-6">

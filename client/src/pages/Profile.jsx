@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, Ban, CheckCircle2, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowLeft, Ban, CheckCircle2, RefreshCw, Sparkles } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import {
   deleteMyAccount,
@@ -33,9 +33,10 @@ import ProfileHeader from "../components/profile/ProfileHeader";
 import ProfileSections from "../components/profile/ProfileSections";
 import EditProfileModal from "../components/profile/EditProfileModal";
 import ConfirmDialog from "../components/profile/ConfirmDialog";
+import { mapServerErrors } from "../utils/profileFields";
 
 const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
-const META_KEYS = ["_id", "__v", "userId", "createdAt", "updatedAt"];
+const META_KEYS = ["_id", "__v", "userId", "createdAt", "updatedAt", "visibility"];
 
 const errMsg = (err, fallback) => {
   const message = err?.response?.data?.message;
@@ -72,6 +73,9 @@ export default function Profile() {
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [draft, setDraft] = useState(null); // form values kept after a failed save
+  const [serverErrors, setServerErrors] = useState(null); // field errors from the last failed save
+  const [reloadKey, setReloadKey] = useState(0);
   const [confirm, setConfirm] = useState(null); // "delete" | "block" | "disconnect" | null
   const [toast, setToast] = useState(null); // { message, type }
 
@@ -93,16 +97,20 @@ export default function Profile() {
     setLoadError("");
     setEditOpen(false);
     setConfirm(null);
+    setDraft(null);
+    setServerErrors(null);
     setConnectionStatus(CONNECTION_STATUS.NONE);
 
     async function load() {
       try {
         if (isOwn) {
-          const [myProfile, count] = await Promise.all([
+          // getMyProfile() resolves to { user, profile }; the page works with the profile.
+          const [mine, count] = await Promise.all([
             getMyProfile(),
             getConnectionsCount(authId).catch(() => 0),
           ]);
           if (cancelled) return;
+          const myProfile = mine.profile || {};
           setOtherUser(null);
           setProfile(myProfile);
           setConnectionsCount(count);
@@ -139,7 +147,7 @@ export default function Profile() {
     };
     // updateUser is intentionally left out: it changes every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, isOwn, authId]);
+  }, [id, isOwn, authId, reloadKey]);
 
   const shownUser = isOwn
     ? { id: authId, fullName: authUser?.fullName, role: authUser?.role }
@@ -149,22 +157,39 @@ export default function Profile() {
 
   /* ----------------------------- Own profile ----------------------------- */
 
-  const handleSave = async (payload) => {
+  const handleSave = async (payload, formValues) => {
     setSaving(true);
     setSaveError("");
+    setServerErrors(null);
     try {
       // Re-send values this form doesn't edit so a partial backend update can't wipe them.
-      const saved = await updateMyProfile({
+      const body = {
         ...payload,
         profilePicture: profile.profilePicture || "",
         phone: profile.phone,
+      };
+      // updateMyProfile() resolves to { user, profile }.
+      const { user: savedUser, profile: savedProfile } = await updateMyProfile(body);
+      const nextProfile =
+        savedProfile && Object.keys(savedProfile).length > 0 ? savedProfile : { ...profile, ...body };
+      setProfile(nextProfile);
+      setDraft(null);
+      updateUser({
+        fullName: savedUser?.fullName || payload.fullName,
+        profilePicture: nextProfile.profilePicture || "",
       });
-      setProfile(saved);
-      updateUser({ fullName: payload.fullName, profilePicture: saved.profilePicture || "" });
       setEditOpen(false);
       showToast("Profile updated");
     } catch (err) {
-      setSaveError(errMsg(err, "Could not save your profile. Please try again."));
+      // Keep what the user typed so they can retry without re-entering it.
+      setDraft(formValues || null);
+      const fieldErrors = mapServerErrors(err?.response?.data);
+      setServerErrors(Object.keys(fieldErrors).length > 0 ? fieldErrors : null);
+      setSaveError(
+        !err?.response
+          ? "Can't reach the server. Your edits are kept: check your connection and retry."
+          : errMsg(err, "Could not save your profile. Please try again.")
+      );
     } finally {
       setSaving(false);
     }
@@ -353,6 +378,14 @@ export default function Profile() {
             <ArrowLeft size={16} />
             Back to Community
           </Link>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="ml-2 mt-6 inline-flex items-center gap-2 rounded-lg bg-black px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#131b2e]"
+          >
+            <RefreshCw size={16} />
+            Try again
+          </button>
         </div>
       ) : (
         <>
@@ -450,6 +483,13 @@ export default function Profile() {
           profile={profile}
           saving={saving}
           error={saveError}
+          draft={draft}
+          serverErrors={serverErrors}
+          onDiscardDraft={() => {
+            setDraft(null);
+            setServerErrors(null);
+            setSaveError("");
+          }}
           onClose={() => setEditOpen(false)}
           onSave={handleSave}
         />
