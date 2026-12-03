@@ -97,8 +97,17 @@ router.get("/directory", authMiddleware, async (req, res) => {
     );
 
     // Who can appear in the results (never the person searching)
-    const userFilter = { _id: { $ne: req.userId } };
-    if (role !== "all") userFilter.role = role;
+   const userFilter = {
+  _id: { $ne: req.userId },
+  $or: [
+    { status: "approved" },
+    { status: { $exists: false } },
+  ],
+};
+
+if (role !== "all") {
+  userFilter.role = role;
+}
 
     const users = await User.find(userFilter).select("_id");
     const conditions = [{ userId: { $in: users.map((user) => user._id) } }];
@@ -137,7 +146,7 @@ router.get("/directory", authMiddleware, async (req, res) => {
     const [profiles, total] = await Promise.all([
       Profile.find(profileFilter)  
 .select(
-  "userId bio graduationYear branch college currentCompany currentRole location skills interests careerDomain alumniType isOpenToMentoring yearsOfExperience linkedin profilePicture"
+  "userId bio graduationYear branch college currentCompany currentRole location skills interests careerDomain alumniType isOpenToMentoring yearsOfExperience linkedin profilePicture visibility"
 )
 
         .populate("userId", "fullName role")
@@ -148,10 +157,25 @@ router.get("/directory", authMiddleware, async (req, res) => {
 
       Profile.countDocuments(profileFilter),
     ]);
+    const safeProfiles = profiles.map((profile) => {
+  const visibility = profile.visibility || {};
+
+  if ((visibility.linkedin || "private") !== "public") {
+    delete profile.linkedin;
+  }
+
+  if ((visibility.isOpenToMentoring || "private") !== "public") {
+    delete profile.isOpenToMentoring;
+  }
+
+  delete profile.visibility;
+
+  return profile;
+});
 
     return res.status(200).json({
       message: "Alumni directory fetched successfully",
-      alumni: profiles,
+     alumni: safeProfiles,
       pagination: {
         total,
         page,
@@ -181,11 +205,26 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
       .lean();
     if (!student) return res.status(404).json({ message: "Complete your profile to get alumni recommendations." });
 
-    const alumniIds = await User.find({ role: "alumni", _id: { $ne: req.userId } }).distinct("_id");
-    const profiles = await Profile.find({ userId: { $in: alumniIds } })
-      .select("userId bio graduationYear branch college currentCompany currentRole location skills interests careerDomain isOpenToMentoring profilePicture")
-      .populate("userId", "fullName role")
-      .lean();
+   const alumniIds = await User.find({
+  role: "alumni",
+  _id: { $ne: req.userId },
+  $or: [
+    { status: "approved" },
+    { status: { $exists: false } },
+  ],
+}).distinct("_id");
+
+
+   const profiles = await Profile.find({
+  userId: { $in: alumniIds },
+  isOpenToMentoring: true,
+  "visibility.isOpenToMentoring": "public",
+})
+  .select(
+    "userId bio graduationYear branch college currentCompany currentRole location skills interests careerDomain isOpenToMentoring profilePicture"
+  )
+  .populate("userId", "fullName role")
+  .lean();
 
     let recommendations;
     const serviceUrl = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
@@ -260,32 +299,82 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
 });
 
 /* GET /api/profile/user/:id
-   Another person's public profile -> { user: { id, fullName, role }, profile }
 */
+
 router.get("/user/:id", authMiddleware, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ message: "Profile not found" });
+      return res.status(404).json({
+        message: "Profile not found",
+      });
     }
 
-    const user = await User.findById(req.params.id).select("fullName role");
+    const user = await User.findById(req.params.id)
+      .select("fullName role");
+
     if (!user) {
-      return res.status(404).json({ message: "Profile not found" });
+      return res.status(404).json({
+        message: "Profile not found",
+      });
     }
 
-    const profile = await Profile.findOne({ userId: user._id })
-      .select("-phone")
-      .lean();
+    let profile = await Profile.findOne({
+      userId: user._id,
+    }).lean();
+
+    if (!profile) {
+      return res.status(200).json({
+        user: {
+          id: user._id,
+          fullName: user.fullName,
+          role: user.role,
+        },
+        profile: {},
+      });
+    }
+
+    const visibility = profile.visibility || {};
+
+    // Never expose these fields to another member
+    delete profile.phone;
+    delete profile.visibility;
+
+    // Apply field-level privacy settings
+    const privateFields = [
+      "resumeLink",
+      "linkedin",
+      "backlogs",
+      "extracurricularActivities",
+      "isOpenToMentoring",
+    ];
+
+    privateFields.forEach((field) => {
+      const setting = visibility[field] || "private";
+
+      // Until connections are implemented, only public fields
+      // are visible to other members.
+      if (setting !== "public") {
+        delete profile[field];
+      }
+    });
 
     return res.status(200).json({
-      user: { id: user._id, fullName: user.fullName, role: user.role },
-      profile: profile || {},
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        role: user.role,
+      },
+      profile,
     });
   } catch (error) {
     console.error("Get user profile error:", error.message);
-    return res.status(500).json({ message: "Server error" });
+
+    return res.status(500).json({
+      message: "Server error",
+    });
   }
 });
+
 
 
 
@@ -368,6 +457,45 @@ router.put("/", authMiddleware, async (req, res) => {
       });
     }
 
+    // Validate profile visibility settings
+if (Object.prototype.hasOwnProperty.call(req.body, "visibility")) {
+  const visibility = req.body.visibility;
+
+  const allowedVisibilityFields = [
+    "resumeLink",
+    "linkedin",
+    "backlogs",
+    "extracurricularActivities",
+    "isOpenToMentoring",
+  ];
+
+  const allowedVisibilityValues = [
+    "private",
+    "connections",
+    "public",
+  ];
+
+  if (
+    !visibility ||
+    typeof visibility !== "object" ||
+    Array.isArray(visibility)
+  ) {
+    return res.status(400).json({
+      message: "Visibility must be an object",
+    });
+  }
+
+  for (const [field, value] of Object.entries(visibility)) {
+    if (
+      !allowedVisibilityFields.includes(field) ||
+      !allowedVisibilityValues.includes(value)
+    ) {
+      return res.status(400).json({
+        message: `Invalid visibility setting for ${field}`,
+      });
+    }
+  }
+}
     
     const allowedFields = [
       "phone",
@@ -402,7 +530,13 @@ router.put("/", authMiddleware, async (req, res) => {
       "patents",
       "publications",
       "awards",
+      "department",
+"designation",
+"careerGoals",
+"visibility",
     ];
+console.log("PROFILE REQUEST BODY:", req.body);
+
 
     const profileUpdates = {};
 

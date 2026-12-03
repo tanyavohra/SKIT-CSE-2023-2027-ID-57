@@ -101,6 +101,58 @@ const profileSchema = new mongoose.Schema(
       default: [],
     },
 
+// Faculty-specific information
+department: {
+  type: String,
+  trim: true,
+},
+
+designation: {
+  type: String,
+  trim: true,
+},
+
+// Student career goals
+careerGoals: {
+  type: [String],
+  default: [],
+},
+
+// Profile field visibility
+visibility: {
+  resumeLink: {
+    type: String,
+    enum: ["private", "connections", "public"],
+    default: "private",
+  },
+
+  linkedin: {
+    type: String,
+    enum: ["private", "connections", "public"],
+    default: "public",
+  },
+
+  backlogs: {
+    type: String,
+    enum: ["private", "connections", "public"],
+    default: "private",
+  },
+
+  extracurricularActivities: {
+    type: String,
+    enum: ["private", "connections", "public"],
+    default: "public",
+  },
+
+  isOpenToMentoring: {
+    type: String,
+    enum: ["private", "connections", "public"],
+    default: "public",
+  },
+},
+
+
+
     // Social and profile information
     linkedin: { type: String, trim: true },
     profilePicture: { type: String, trim: true },

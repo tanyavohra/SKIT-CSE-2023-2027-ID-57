@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
@@ -23,9 +24,64 @@ const userSchema = new mongoose.Schema(
 
     role: {
       type: String,
-      enum: ["student", "alumni"],
+      enum: ["student", "alumni", "faculty", "admin"],
       required: true,
       default: "student",
+    },
+
+    // Account approval status
+    status: {
+      type: String,
+      enum: [
+        "pending_review",
+        "needs_changes",
+        "approved",
+        "rejected",
+        "suspended",
+      ],
+    },
+
+    // Admin review message
+    statusMessage: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    // Student details
+    studentId: {
+      type: String,
+      trim: true,
+    },
+
+    program: {
+      type: String,
+      trim: true,
+    },
+
+    branch: {
+      type: String,
+      trim: true,
+    },
+
+    batchYear: {
+      type: Number,
+    },
+
+    // Alumni details
+    graduationYear: {
+      type: Number,
+    },
+
+    // Faculty details
+    alumniId: {
+      type: String,
+      trim: true,
+    },
+
+    department: {
+      type: String,
+      trim: true,
     },
   },
   {

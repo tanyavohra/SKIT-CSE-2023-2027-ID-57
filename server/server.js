@@ -8,7 +8,7 @@ const chatbotRoutes = require("./routes/chatbotRoutes");
 const http = require("http");
 const { initSocket } = require("./socket");
 const messageRoutes = require("./routes/messageRoutes");
-
+const adminRoutes = require("./routes/adminRoutes");
 require("dotenv").config();
 
 const app = express();
@@ -22,6 +22,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/jobs", jobRoutes);
 app.use("/api/chatbot", chatbotRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Test route
 
