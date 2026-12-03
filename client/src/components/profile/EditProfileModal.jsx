@@ -5,6 +5,8 @@ import {
   getFields,
   profileToForm,
   validateForm,
+  toBackendKey,
+  VISIBILITY_OPTIONS,
 } from "../../utils/profileFields";
 
 const inputBase =
@@ -142,10 +144,13 @@ function ProjectsEditor({ value, onChange }) {
 
 const WIDE_TYPES = ["textarea", "tags", "projects", "boolean"];
 
-function FormRow({ f, form, error, setValue }) {
+function FormRow({ f, form, error, setValue, setVisibility }) {
   const id = `field-${f.key}`;
   const value = form[f.key];
   const wide = WIDE_TYPES.includes(f.type);
+  // A visibility setting is offered only when the API listed this field in `visibility`.
+  const visibilityKey =
+    form.__visibility && toBackendKey(f.key) in form.__visibility ? toBackendKey(f.key) : null;
 
   let control;
   switch (f.type) {
@@ -263,24 +268,67 @@ function FormRow({ f, form, error, setValue }) {
       </label>
       {control}
       {error && <p className="mt-1 text-xs text-[#ba1a1a]">{error}</p>}
+      {visibilityKey && (
+        <div className="mt-2 flex items-center gap-2">
+          <label htmlFor={`${id}-visibility`} className="text-xs font-semibold text-[#45464d]">
+            Who can see this
+          </label>
+          <select
+            id={`${id}-visibility`}
+            value={form.__visibility[visibilityKey]}
+            onChange={(e) => setVisibility(visibilityKey, e.target.value)}
+            className="h-8 cursor-pointer rounded-lg border border-[#c6c6cd] bg-white px-2 text-xs text-[#0b1c30] outline-none focus:border-[#0051d5] focus:ring-2 focus:ring-[#0051d5]/15"
+          >
+            {!VISIBILITY_OPTIONS.some((o) => o.value === form.__visibility[visibilityKey]) && (
+              <option value={form.__visibility[visibilityKey]}>{String(form.__visibility[visibilityKey])}</option>
+            )}
+            {VISIBILITY_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </div>
   );
 }
 
 /* --------------------------------- Modal --------------------------------- */
 
-export default function EditProfileModal({ open, role, user, profile, saving, error, onClose, onSave }) {
+export default function EditProfileModal({
+  open,
+  role,
+  user,
+  profile,
+  saving,
+  error,
+  draft,
+  serverErrors,
+  onDiscardDraft,
+  onClose,
+  onSave,
+}) {
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
 
-  // Reset the form each time the modal opens.
+  // Reset the form each time the modal opens. If the last save failed, reopen with
+  // what the user typed (the draft) instead of throwing it away.
   useEffect(() => {
     if (open) {
-      setForm(profileToForm(role, user, profile));
-      setErrors({});
+      setForm(draft || profileToForm(role, user, profile));
+      setErrors(serverErrors || {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Show field errors returned by the server beside the matching inputs.
+  useEffect(() => {
+    if (open && serverErrors && Object.keys(serverErrors).length > 0) {
+      setErrors(serverErrors);
+      document.getElementById(`field-${Object.keys(serverErrors)[0]}`)?.focus();
+    }
+  }, [open, serverErrors]);
 
   // Lock page scroll + Escape to close.
   useEffect(() => {
@@ -315,6 +363,9 @@ export default function EditProfileModal({ open, role, user, profile, saving, er
     if (errors[key]) setErrors((prev) => ({ ...prev, [key]: undefined }));
   };
 
+  const setVisibility = (key, value) =>
+    setForm((prev) => ({ ...prev, __visibility: { ...prev.__visibility, [key]: value } }));
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (saving) return;
@@ -325,7 +376,7 @@ export default function EditProfileModal({ open, role, user, profile, saving, er
       document.getElementById(`field-${firstKey}`)?.focus();
       return;
     }
-    onSave(formToPayload(role, form));
+    onSave(formToPayload(role, form), form);
   };
 
   const errorCount = Object.values(errors).filter(Boolean).length;
@@ -368,6 +419,24 @@ export default function EditProfileModal({ open, role, user, profile, saving, er
 
         {/* Body */}
         <div className="flex-1 space-y-8 overflow-y-auto px-6 py-5">
+          {draft && (
+            <div className="flex flex-col gap-2 rounded-xl border border-[#b7791f]/40 bg-[#fff4d6] px-3.5 py-2.5 text-sm text-[#5c3d00] sm:flex-row sm:items-center sm:justify-between">
+              <span>These are your unsaved edits from a save that failed.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onDiscardDraft?.();
+                  setForm(profileToForm(role, user, profile));
+                  setErrors({});
+                }}
+                disabled={saving}
+                className="shrink-0 text-left font-semibold underline disabled:opacity-60"
+              >
+                Discard them
+              </button>
+            </div>
+          )}
+
           {(error || errorCount > 0) && (
             <div
               role="alert"
@@ -384,7 +453,14 @@ export default function EditProfileModal({ open, role, user, profile, saving, er
               </legend>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {group.fields.map((f) => (
-                  <FormRow key={f.key} f={f} form={form} error={errors[f.key]} setValue={setValue} />
+                  <FormRow
+                    key={f.key}
+                    f={f}
+                    form={form}
+                    error={errors[f.key]}
+                    setValue={setValue}
+                    setVisibility={setVisibility}
+                  />
                 ))}
               </div>
             </fieldset>
@@ -407,7 +483,7 @@ export default function EditProfileModal({ open, role, user, profile, saving, er
             className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-black px-5 text-sm font-semibold text-white transition-colors hover:bg-[#131b2e] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving && <Loader2 size={16} className="animate-spin" />}
-            {saving ? "Saving…" : "Save changes"}
+            {saving ? "Saving…" : error ? "Retry save" : "Save changes"}
           </button>
         </div>
       </form>

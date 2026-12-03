@@ -1,21 +1,68 @@
- // src/pages/Login.jsx
+// src/pages/Login.jsx
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Lock, Mail, KeyRound, Eye, EyeOff } from "lucide-react";
 import Logo from "../components/Logo";
-import GoogleButton from "../components/GoogleButton";
 import { useAuth } from "../context/AuthContext";
+
+/* -------------------------------------------------------------------------
+ * API CONTRACT ASSUMPTIONS: confirm with Tamanna.
+ *  - Login can answer in two ways for an account that isn't approved:
+ *      (a) 200 with a token + user.status  -> session is kept so the app can
+ *          show the application status (pending_review, needs_changes), or
+ *      (b) 4xx (e.g. 403) with { status, message } and no token.
+ *    Both are handled below.
+ *  - `message` from the server (e.g. an admin's note) is shown when present.
+ * ---------------------------------------------------------------------- */
+
+// One entry per account status: what happened and what the user should do.
+const STATUS_INFO = {
+  pending_review: {
+    tone: "info",
+    title: "Your application is pending admin review",
+    next: "You can't use the full app until an administrator approves it. Log in again later to check.",
+  },
+  needs_changes: {
+    tone: "warn",
+    title: "Your application needs changes",
+    next: "An administrator asked for more information. Follow the note below, or contact the administrator if you can't resubmit.",
+  },
+  rejected: {
+    tone: "error",
+    title: "Your application was not approved",
+    next: "You can't log in with this account. Contact the administrator if you think this is a mistake.",
+  },
+  suspended: {
+    tone: "error",
+    title: "Your account is suspended",
+    next: "You can't log in right now. Contact the administrator to find out why and how to restore access.",
+  },
+};
+
+const TONE_CLASS = {
+  info: "border-[#0051d5]/30 bg-[#eff4ff] text-[#0b1c30]",
+  warn: "border-[#b7791f]/40 bg-[#fff4d6] text-[#5c3d00]",
+  error: "border-[#ba1a1a]/30 bg-[#ffdad6]/40 text-[#93000a]",
+};
+
+// Only follow same-site paths, never an external URL or the auth pages.
+function safeReturnPath(from) {
+  const path = typeof from === "string" ? from : from?.pathname;
+  if (!path || !path.startsWith("/") || path.startsWith("//")) return null;
+  if (path === "/login" || path === "/register" || path === "/") return null;
+  return `${path}${from?.search || ""}${from?.hash || ""}`;
+}
 
 export default function Login() {
   const navigate = useNavigate();
-  const { login } = useAuth(); // expects login(email, password) -> Promise
+  const location = useLocation();
+  const { login } = useAuth(); // login(email, password) -> { user, status, message }
 
   const [form, setForm] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""); // plain failure (bad password, network...)
+  const [notice, setNotice] = useState(null); // { status, message } for account statuses
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -24,44 +71,55 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setNotice(null);
     setLoading(true);
     try {
-      await login(form.email, form.password, remember);
-      navigate("/dashboard");
+      const result = await login(form.email.trim(), form.password);
+
+      if (result.status === "approved") {
+        navigate(safeReturnPath(location.state?.from) || "/dashboard", { replace: true });
+      } else if (result.status === "pending_review" || result.status === "needs_changes") {
+        // Session is kept; ProtectedRoute shows the application status screen.
+        navigate("/dashboard", { replace: true });
+      } else {
+        // rejected / suspended answered with 200: no session was created.
+        setNotice({ status: result.status, message: result.message });
+      }
     } catch (err) {
-      setError(err?.response?.data?.message || "Invalid email or password.");
+      const res = err?.response;
+      const data = res?.data || {};
+      if (!res) {
+        setError("Can't reach the server. Check your connection and try again.");
+      } else if (STATUS_INFO[data.status]) {
+        setNotice({ status: data.status, message: data.message });
+      } else if (res.status >= 500) {
+        setError("The server ran into a problem. Please try again in a few minutes.");
+      } else {
+        setError(data.message || "Invalid email or password.");
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleGoogleLogin = () => {
-    setGoogleLoading(true);
-    // Wire this up to your Google OAuth flow (e.g. redirect to backend /auth/google)
-    window.location.href =  `${import.meta.env.VITE_API_URL}/auth/google`;
-  };
+  const info = notice ? STATUS_INFO[notice.status] : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8f9ff]">
       {/* Header */}
       <header className="w-full bg-white border-b border-[#c6c6cd]/40 sticky top-0 z-50">
         <div className="max-w-[1200px] mx-auto px-6 h-16 flex items-center justify-between">
-          {/* Logo — top left */}
           <Link to="/" className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity">
             <Logo size={32} />
-            <span className="font-bold tracking-tight text-[#0b1c30] text-base">
-              Alumni Connect
-            </span>
+            <span className="font-bold tracking-tight text-[#0b1c30] text-base">Alumni Connect</span>
           </Link>
           <div className="flex items-center gap-3">
-            <span className="text-sm text-[#45464d] hidden sm:inline">
-              Don&apos;t have an account?
-            </span>
+            <span className="text-sm text-[#45464d] hidden sm:inline">Don&apos;t have an account?</span>
             <Link
               to="/register"
               className="inline-flex items-center justify-center px-4 py-1.5 text-sm font-semibold text-[#0051d5] bg-[#eff4ff] hover:bg-[#e5eeff] transition-colors rounded-xl border border-[#c6c6cd]/30 active:scale-[0.99]"
             >
-              Create an account
+              Apply for an account
             </Link>
           </div>
         </div>
@@ -78,26 +136,31 @@ export default function Login() {
         />
 
         <div className="relative w-full max-w-[460px] bg-white rounded-2xl border border-[#c6c6cd]/50 shadow-sm p-6 sm:p-10">
-          {/* Card header */}
           <div className="text-center mb-8">
             <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#eff4ff] border border-[#c6c6cd]/30 mb-3 text-[#0051d5]">
               <Lock size={20} />
             </div>
-            <h1 className="text-2xl font-bold text-[#0b1c30] tracking-tight">
-              Log in to your account
-            </h1>
-            <p className="text-sm text-[#45464d] mt-1">
-              Enter your credentials to access your workspace.
-            </p>
+            <h1 className="text-2xl font-bold text-[#0b1c30] tracking-tight">Log in to your account</h1>
+            <p className="text-sm text-[#45464d] mt-1">Enter your credentials to access your workspace.</p>
           </div>
 
+          {info && (
+            <div role="alert" className={`mb-4 rounded-xl border px-3.5 py-3 text-sm ${TONE_CLASS[info.tone]}`}>
+              <p className="font-semibold">{info.title}</p>
+              {notice.message && <p className="mt-1">{notice.message}</p>}
+              <p className="mt-1">{info.next}</p>
+            </div>
+          )}
+
           {error && (
-            <div className="mb-4 rounded-xl border border-[#ba1a1a]/30 bg-[#ffdad6]/40 px-3.5 py-2.5 text-sm text-[#93000a]">
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-[#ba1a1a]/30 bg-[#ffdad6]/40 px-3.5 py-2.5 text-sm text-[#93000a]"
+            >
               {error}
             </div>
           )}
 
-          {/* Form */}
           <form className="space-y-4" onSubmit={handleSubmit}>
             {/* Email */}
             <div>
@@ -113,6 +176,7 @@ export default function Login() {
                   name="email"
                   type="email"
                   required
+                  autoComplete="email"
                   placeholder="jane@company.com"
                   value={form.email}
                   onChange={handleChange}
@@ -123,14 +187,9 @@ export default function Login() {
 
             {/* Password */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-sm font-semibold text-[#0b1c30]" htmlFor="password">
-                  Password
-                </label>
-                <Link to="/forgot-password" className="text-xs font-semibold text-[#0051d5] hover:underline">
-                  Forgot password?
-                </Link>
-              </div>
+              <label className="block text-sm font-semibold text-[#0b1c30] mb-1.5" htmlFor="password">
+                Password
+              </label>
               <div className="relative rounded-xl">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#76777d]">
                   <KeyRound size={18} />
@@ -140,6 +199,7 @@ export default function Login() {
                   name="password"
                   type={showPassword ? "text" : "password"}
                   required
+                  autoComplete="current-password"
                   placeholder="••••••••"
                   value={form.password}
                   onChange={handleChange}
@@ -156,20 +216,6 @@ export default function Login() {
               </div>
             </div>
 
-            {/* Remember me */}
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#0051d5] border-[#c6c6cd] focus:ring-[#0051d5]/30"
-                />
-                <span className="text-sm text-[#45464d]">Remember me for 30 days</span>
-              </label>
-            </div>
-
-            {/* Submit */}
             <button
               type="submit"
               disabled={loading}
@@ -178,23 +224,6 @@ export default function Login() {
               {loading ? "Logging in..." : "Log In"}
             </button>
           </form>
-
-          {/* Divider */}
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-[#c6c6cd]/50" />
-            </div>
-            <div className="relative flex justify-center text-xs font-semibold">
-              <span className="px-3 bg-white text-[#45464d]">Or continue with</span>
-            </div>
-          </div>
-
-          {/* Google */}
-          <GoogleButton
-            label="Log in with Google"
-            onClick={handleGoogleLogin}
-            loading={googleLoading}
-          />
         </div>
       </main>
     </div>

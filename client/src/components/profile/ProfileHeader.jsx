@@ -16,6 +16,8 @@ import SettingsMenu from "./SettingsMenu";
 import { CONNECTION_STATUS } from "../../api/connectionApi";
 import { getHeadline, getInitials, resolveImageUrl } from "../../utils/profileFields";
 
+const ROLE_LABELS = { student: "Student", alumni: "Alumni", faculty: "Faculty" };
+
 export default function ProfileHeader({
   user,
   profile,
@@ -71,8 +73,8 @@ export default function ProfileHeader({
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#b4c5ff] bg-[#dbe1ff] px-3 py-1 text-xs font-semibold text-[#00174b]">
               <GraduationCap size={14} />
-              {isAlumni ? "Alumni" : "Student"}
-              {profile?.graduationYear ? ` · Class of ${profile.graduationYear}` : ""}
+              {ROLE_LABELS[role] || "Student"}
+              {role !== "faculty" && profile?.graduationYear ? ` · Class of ${profile.graduationYear}` : ""}
             </span>
             {isAlumni && (
               <span className="inline-flex items-center gap-1 rounded-full border border-[#c6c6cd] bg-[#dce9ff] px-2.5 py-0.5 text-[11px] font-medium text-[#0b1c30]">
