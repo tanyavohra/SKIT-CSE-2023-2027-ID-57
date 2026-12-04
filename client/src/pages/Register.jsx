@@ -28,17 +28,15 @@ const ROLE_OPTIONS = [
   { value: "faculty", label: "Faculty" },
 ];
 
-// Extra fields per member type. `name` is the JSON key sent to the backend.
+// Extra fields per member type, as agreed for registration:
+//   student: branch + batch year, alumni: branch + graduation year, faculty: department.
+// `name` is the JSON key sent to the backend.
 const ROLE_FIELDS = {
   student: [
-    { name: "studentId", label: "Student ID", placeholder: "e.g. 23ESKCS057" },
-    { name: "program", label: "Program", placeholder: "e.g. B.Tech" },
     { name: "branch", label: "Branch", placeholder: "e.g. Computer Science" },
-    { name: "batchYear", label: "Batch (admission year)", placeholder: "e.g. 2023", year: true },
+    { name: "batchYear", label: "Batch year", placeholder: "e.g. 2023", year: true },
   ],
   alumni: [
-    { name: "alumniId", label: "Alumni ID", placeholder: "Your SKIT ID" },
-    { name: "program", label: "Program", placeholder: "e.g. B.Tech" },
     { name: "branch", label: "Branch", placeholder: "e.g. Computer Science" },
     { name: "graduationYear", label: "Graduation year", placeholder: "e.g. 2022", year: true },
   ],
@@ -82,6 +80,17 @@ function extractFieldErrors(data) {
     });
   }
   return out;
+}
+
+// Messages for fields the server complained about that this form doesn't have
+// (e.g. the server asks for something the form doesn't collect). Shown in the banner
+// so the user is never left with "fix the highlighted fields" and nothing highlighted.
+function extractUnmatchedErrors(data) {
+  const raw = data?.errors;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+  return Object.entries(raw)
+    .filter(([key]) => !ALL_FIELD_NAMES.has(key))
+    .map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value?.message ?? value}`);
 }
 
 function validate(form) {
@@ -212,11 +221,14 @@ export default function Register() {
           serverFieldErrors.email = serverFieldErrors.email || "An account with this email already exists. Try logging in instead.";
         }
         setFieldErrors(serverFieldErrors);
+        const unmatched = extractUnmatchedErrors(data);
 
         if (data.status === STATUS_NEEDS_CHANGES || data.code === "more_info_needed") {
           setNeedsInfo(data.message || "An admin needs more information before reviewing your application.");
         } else if (res.status >= 500) {
           setFormError("The server ran into a problem. Please try again in a few minutes.");
+        } else if (unmatched.length > 0) {
+          setFormError(`${data.message || "Registration could not be completed"} (${unmatched.join("; ")})`);
         } else if (!Object.keys(serverFieldErrors).length) {
           setFormError(data.message || "Could not submit your application.");
         } else if (res.status !== 409 && data.message) {

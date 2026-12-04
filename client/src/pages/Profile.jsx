@@ -33,7 +33,7 @@ import ProfileHeader from "../components/profile/ProfileHeader";
 import ProfileSections from "../components/profile/ProfileSections";
 import EditProfileModal from "../components/profile/EditProfileModal";
 import ConfirmDialog from "../components/profile/ConfirmDialog";
-import { mapServerErrors } from "../utils/profileFields";
+import { hideRestrictedFields, mapServerErrors } from "../utils/profileFields";
 
 const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
 const META_KEYS = ["_id", "__v", "userId", "createdAt", "updatedAt", "visibility"];
@@ -391,7 +391,7 @@ export default function Profile() {
         <>
           <ProfileHeader
             user={shownUser}
-            profile={profile}
+            profile={isOwn ? profile : hideRestrictedFields(profile, false)}
             isOwn={isOwn}
             connectionStatus={connectionStatus}
             connectionsCount={connectionsCount}

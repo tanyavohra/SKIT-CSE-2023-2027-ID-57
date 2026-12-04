@@ -9,6 +9,7 @@ const SKILLS = "Skills & interests";
 const PROJECTS = "Projects";
 const LINKS = "Links";
 const MORE = "More details (optional)";
+const WORK = "Current work (optional)";
 
 /* ------------------------------ Students ------------------------------ */
 
@@ -57,7 +58,12 @@ const STUDENT_FIELDS = [
 
   field("projects", "Projects", "projects", { group: PROJECTS }),
 
+  field("currentRole", "Current role", "text", { optional: true, group: WORK, placeholder: "e.g. Intern" }),
+  field("currentCompany", "Current company", "text", { optional: true, group: WORK, placeholder: "e.g. Acme Corp" }),
+  field("careerDomain", "Career domain", "text", { optional: true, group: WORK, placeholder: "e.g. Web Development" }),
+
   field("resumeUrl", "Resume link", "url", { group: LINKS, placeholder: "https://…" }),
+  field("linkedin", "LinkedIn profile", "url", { optional: true, group: LINKS, placeholder: "https://linkedin.com/in/…" }),
 
   field("cgpa", "CGPA", "number", { optional: true, group: MORE, min: 0, max: 10, step: "0.01", placeholder: "8.7" }),
   field("backlogCount", "Backlogs", "number", { optional: true, group: MORE, min: 0, placeholder: "0" }),
@@ -75,6 +81,13 @@ const STUDENT_FIELDS = [
     optional: true,
     group: MORE,
     placeholder: "Clubs, sports, leadership roles…",
+  }),
+
+  // Stored by the backend as `careerGoals` (a list of strings).
+  field("careerGoals", "Career goals", "tags", {
+    optional: true,
+    group: "Goals",
+    placeholder: "Type a goal and press Enter",
   }),
 ];
 
@@ -102,7 +115,7 @@ const ALUMNI_FIELDS = [
     group: BASIC,
     placeholder: "Software Engineer",
   }),
-  field("careerDomain", "Career domain", "text", {
+  field("careerDomain", "Industry / career domain", "text", {
     required: true,
     group: BASIC,
     placeholder: "Cloud Infrastructure & AI",
@@ -168,7 +181,42 @@ const ALUMNI_FIELDS = [
   field("awards", "Awards", "tags", { optional: true, group: MORE, placeholder: "Type an award and press Enter" }),
 ];
 
-export const FIELDS_BY_ROLE = { student: STUDENT_FIELDS, alumni: ALUMNI_FIELDS };
+/* ------------------------------- Faculty ------------------------------- */
+// Faculty see only: department, bio, skills, interests, current role / company /
+// career domain and LinkedIn. No student or alumni fields.
+
+const FACULTY_FIELDS = [
+  field("fullName", "Full name", "text", { required: true, group: BASIC, placeholder: "Dr. Anita Verma" }),
+  field("bio", "About", "textarea", {
+    group: BASIC,
+    maxLength: 1000,
+    placeholder: "A short introduction about you…",
+  }),
+  field("department", "Department", "text", {
+    required: true,
+    group: BASIC,
+    placeholder: "Computer Science",
+  }),
+
+  field("currentRole", "Current role", "text", { optional: true, group: WORK, placeholder: "e.g. Associate Professor" }),
+  field("currentCompany", "Current company", "text", { optional: true, group: WORK, placeholder: "e.g. SKIT, Jaipur" }),
+  field("careerDomain", "Career domain", "text", { optional: true, group: WORK, placeholder: "e.g. Machine Learning" }),
+
+  field("skills", "Skills", "tags", {
+    optional: true,
+    group: SKILLS,
+    placeholder: "Type a skill and press Enter",
+  }),
+  field("interests", "Interests", "tags", {
+    optional: true,
+    group: SKILLS,
+    placeholder: "Type an interest and press Enter",
+  }),
+
+  field("linkedin", "LinkedIn profile", "url", { optional: true, group: LINKS, placeholder: "https://linkedin.com/in/…" }),
+];
+
+export const FIELDS_BY_ROLE = { student: STUDENT_FIELDS, alumni: ALUMNI_FIELDS, faculty: FACULTY_FIELDS };
 
 export function getFields(role) {
   return FIELDS_BY_ROLE[role] || STUDENT_FIELDS;
@@ -190,6 +238,14 @@ export const SECTIONS_BY_ROLE = {
       icon: "education",
       kind: "facts",
       fields: ["college", "branch", "graduationYear", "experienceLevel", "cgpa", "backlogCount"],
+    },
+    { id: "goals", title: "Career goals", icon: "goals", kind: "list", fields: ["careerGoals"] },
+    {
+      id: "work",
+      title: "Current work",
+      icon: "career",
+      kind: "facts",
+      fields: ["currentRole", "currentCompany", "careerDomain"],
     },
     { id: "skills", title: "Skills", icon: "skills", kind: "chips", fields: ["skills"] },
     { id: "interests", title: "Interests", icon: "interests", kind: "chips", fields: ["interests"] },
@@ -216,7 +272,7 @@ export const SECTIONS_BY_ROLE = {
       kind: "facts",
       fields: ["jobPreference", "location"],
     },
-    { id: "links", title: "Links", icon: "links", kind: "links", fields: ["resumeUrl"] },
+    { id: "links", title: "Links", icon: "links", kind: "links", fields: ["resumeUrl", "linkedin"] },
   ],
   alumni: [
     { id: "about", title: "About", icon: "about", kind: "text", fields: ["bio"] },
@@ -248,6 +304,19 @@ export const SECTIONS_BY_ROLE = {
     { id: "publications", title: "Publications", icon: "publications", kind: "list", fields: ["publications"] },
     { id: "awards", title: "Awards", icon: "achievements", kind: "list", fields: ["awards"] },
     { id: "links", title: "Links", icon: "links", kind: "links", fields: ["linkedin", "resumeUrl"] },
+  ],
+  faculty: [
+    { id: "about", title: "About", icon: "about", kind: "text", fields: ["bio"] },
+    {
+      id: "position",
+      title: "Department & work",
+      icon: "career",
+      kind: "facts",
+      fields: ["department", "currentRole", "currentCompany", "careerDomain"],
+    },
+    { id: "skills", title: "Skills", icon: "skills", kind: "chips", fields: ["skills"] },
+    { id: "interests", title: "Interests", icon: "interests", kind: "chips", fields: ["interests"] },
+    { id: "links", title: "Links", icon: "links", kind: "links", fields: ["linkedin"] },
   ],
 };
 
@@ -286,6 +355,9 @@ export function getInitials(fullName) {
 }
 
 export function getHeadline(role, profile = {}) {
+  if (role === "faculty") {
+    return [profile.currentRole, profile.department].filter(Boolean).join(" · ");
+  }
   if (role === "alumni") {
     const { currentRole, currentCompany } = profile;
     if (currentRole && currentCompany) return `${currentRole} at ${currentCompany}`;
@@ -300,6 +372,98 @@ export function resolveImageUrl(url) {
   if (/^(https?:|data:|blob:)/i.test(url)) return url;
   const base = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "");
   return `${base}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+/* ------------------------ Backend <-> form key names ------------------------ */
+// The API uses different names for a few fields than the form does.
+
+export const FIELD_MAP = {
+  resumeUrl: "resumeLink",
+  backlogCount: "backlogs",
+  extraCurricular: "extracurricularActivities",
+  availability: "isOpenToMentoring",
+};
+const REVERSE_FIELD_MAP = Object.fromEntries(Object.entries(FIELD_MAP).map(([form, api]) => [api, form]));
+
+export const toBackendKey = (key) => FIELD_MAP[key] || key;
+export const toFormKey = (key) => REVERSE_FIELD_MAP[key] || key;
+
+// Profile as returned by the API -> same keys the form and the profile sections use.
+export function normalizeProfile(profile) {
+  const out = {};
+  Object.entries(profile || {}).forEach(([key, value]) => {
+    out[toFormKey(key)] = value;
+  });
+  return out;
+}
+
+/* ------------------------------ Field visibility ------------------------------ */
+// ASSUMPTION (confirm with Tamanna): the API sends `profile.visibility`, an object
+// like { resumeLink: "private", linkedin: "public" }, only for fields that support
+// a visibility setting, and accepts the same object back on save. If the API does
+// not send it, no visibility controls are shown and nothing is assumed public.
+
+export const VISIBILITY_OPTIONS = [
+  { value: "private", label: "Only me" },
+  { value: "connections", label: "My connections" },
+  { value: "public", label: "All members" },
+];
+const HIDDEN_FROM_OTHERS = ["private", "only_me", "hidden"];
+
+// Fields other members may see (when the API returns them and they aren't private):
+// branch, batch/graduation year, department, bio, skills, interests, current role,
+// company, career domain, LinkedIn. Name and role come from `user`, not the profile.
+// Never phone, email or any other contact detail.
+export const PUBLIC_PROFILE_KEYS = [
+  "bio",
+  "branch",
+  "graduationYear",
+  "batchYear",
+  "department",
+  "skills",
+  "interests",
+  "currentRole",
+  "currentCompany",
+  "careerDomain",
+  "linkedin",
+  "profilePicture",
+];
+
+// Profile for display: API keys renamed to form keys and, when someone else is
+// viewing, fields marked private are dropped even if the API sent them.
+// (The backend must still withhold them; this is only a second guard.)
+export function hideRestrictedFields(profile, isOwn) {
+  const normalized = normalizeProfile(profile);
+  if (isOwn) return normalized;
+
+  // Someone else's profile: show ONLY the basic fields members may see, even if the
+  // API sends more. A field is not shown just because it exists in the response.
+  const data = {};
+  PUBLIC_PROFILE_KEYS.forEach((key) => {
+    if (key in normalized) data[key] = normalized[key];
+  });
+  if (profile?.visibility && typeof profile.visibility === "object") {
+    Object.entries(profile.visibility).forEach(([apiKey, setting]) => {
+      if (HIDDEN_FROM_OTHERS.includes(setting)) delete data[toFormKey(apiKey)];
+    });
+  }
+  return data;
+}
+
+// { errors: { field: "msg" } } | { errors: [{ field, message }] } -> { formKey: msg }
+export function mapServerErrors(data) {
+  const out = {};
+  const raw = data?.errors;
+  if (!raw) return out;
+  const add = (key, msg) => {
+    if (key && typeof msg === "string" && msg && !out[toFormKey(key)]) out[toFormKey(key)] = msg;
+  };
+  if (Array.isArray(raw)) {
+    raw.forEach((item) => add(item?.field ?? item?.path ?? item?.param, item?.message ?? item?.msg));
+  } else if (typeof raw === "object") {
+    Object.entries(raw).forEach(([key, value]) => add(key, Array.isArray(value) ? value[0] : value?.message ?? value));
+  }
+  return out;
 }
 
 /* --------------------- Form <-> profile conversion --------------------- */
@@ -361,6 +525,11 @@ export function profileToForm(role, user, profile = {}) {
     }
   }
 
+  // Only present when the API says which fields support a visibility setting.
+  if (profile?.visibility && typeof profile.visibility === "object") {
+    form.__visibility = { ...profile.visibility };
+  }
+
   return form;
 }
 
@@ -417,6 +586,8 @@ export function formToPayload(role, form) {
           typeof value === "string" ? value.trim() : value;
     }
   }
+
+  if (form.__visibility) payload.visibility = form.__visibility;
 
   return payload;
 }

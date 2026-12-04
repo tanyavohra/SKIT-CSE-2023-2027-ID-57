@@ -47,6 +47,14 @@ const STATUS_SCREENS = {
   },
 };
 
+// Shown when the backend sent no recognised status. Never treated as approved.
+const UNKNOWN_SCREEN = {
+  Icon: ShieldAlert,
+  title: "We couldn't confirm your account status",
+  body: "Your account can't be opened right now because its approval status is missing or unrecognised.",
+  next: "Log out and log in again. If this keeps happening, contact the administrator.",
+};
+
 function Screen({ icon: Icon, title, children, actions }) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#f8f9ff] px-4">
@@ -71,7 +79,7 @@ const PRIMARY_BTN =
 function ApplicationStatus({ user, status }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
-  const screen = STATUS_SCREENS[status] || STATUS_SCREENS.pending_review;
+  const screen = STATUS_SCREENS[status] || UNKNOWN_SCREEN;
 
   const handleLogout = async () => {
     await logout();
