@@ -304,57 +304,42 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
 router.get("/user/:id", authMiddleware, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({
-        message: "Profile not found",
-      });
+      return res.status(404).json({ message: "Profile not found" });
     }
 
     const user = await User.findById(req.params.id)
-      .select("fullName role");
+      .select("fullName role branch batchYear graduationYear department")
+      .lean();
 
     if (!user) {
-      return res.status(404).json({
-        message: "Profile not found",
-      });
+      return res.status(404).json({ message: "Profile not found" });
     }
 
-    let profile = await Profile.findOne({
+    const profile = await Profile.findOne({
       userId: user._id,
     }).lean();
 
-    if (!profile) {
-      return res.status(200).json({
-        user: {
-          id: user._id,
-          fullName: user.fullName,
-          role: user.role,
-        },
-        profile: {},
-      });
-    }
-
-    const visibility = profile.visibility || {};
-
-    // Never expose these fields to another member
-    delete profile.phone;
-    delete profile.visibility;
-
-    // Apply field-level privacy settings
-    const privateFields = [
-      "resumeLink",
+    const publicFields = [
+      "branch",
+      "graduationYear",
+      "batchYear",
+      "department",
+      "bio",
+      "skills",
+      "interests",
+      "currentRole",
+      "currentCompany",
+      "careerDomain",
       "linkedin",
-      "backlogs",
-      "extracurricularActivities",
-      "isOpenToMentoring",
     ];
 
-    privateFields.forEach((field) => {
-      const setting = visibility[field] || "private";
+    const safeProfile = {};
 
-      // Until connections are implemented, only public fields
-      // are visible to other members.
-      if (setting !== "public") {
-        delete profile[field];
+    publicFields.forEach((field) => {
+      const value = profile?.[field] ?? user[field];
+
+      if (value !== undefined && value !== null) {
+        safeProfile[field] = value;
       }
     });
 
@@ -364,7 +349,7 @@ router.get("/user/:id", authMiddleware, async (req, res) => {
         fullName: user.fullName,
         role: user.role,
       },
-      profile,
+      profile: safeProfile,
     });
   } catch (error) {
     console.error("Get user profile error:", error.message);
@@ -374,6 +359,8 @@ router.get("/user/:id", authMiddleware, async (req, res) => {
     });
   }
 });
+
+
 
 
 
@@ -535,7 +522,7 @@ if (Object.prototype.hasOwnProperty.call(req.body, "visibility")) {
 "careerGoals",
 "visibility",
     ];
-console.log("PROFILE REQUEST BODY:", req.body);
+
 
 
     const profileUpdates = {};

@@ -47,6 +47,11 @@ const userSchema = new mongoose.Schema(
       default: "",
       trim: true,
     },
+    // JWT token version for session invalidation
+tokenVersion: {
+  type: Number,
+  default: 0,
+},
 
     // Student details
     studentId: {
