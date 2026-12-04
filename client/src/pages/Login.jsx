@@ -6,13 +6,12 @@ import Logo from "../components/Logo";
 import { useAuth } from "../context/AuthContext";
 
 /* -------------------------------------------------------------------------
- * API CONTRACT ASSUMPTIONS: confirm with Tamanna.
- *  - Login can answer in two ways for an account that isn't approved:
- *      (a) 200 with a token + user.status  -> session is kept so the app can
- *          show the application status (pending_review, needs_changes), or
- *      (b) 4xx (e.g. 403) with { status, message } and no token.
- *    Both are handled below.
- *  - `message` from the server (e.g. an admin's note) is shown when present.
+ * Backend contract used here:
+ *  - approved   -> 200 { token, user: { status: "approved", ... } }
+ *  - otherwise  -> 403 { status, message, statusMessage } and no token, where
+ *                  `statusMessage` is the admin's review note (may be empty).
+ *  - A 200 with a token and a pending/needs_changes status is also handled.
+ *  - A response with no recognised status is an error, never an approval.
  * ---------------------------------------------------------------------- */
 
 // One entry per account status: what happened and what the user should do.
@@ -82,8 +81,12 @@ export default function Login() {
         // Session is kept; ProtectedRoute shows the application status screen.
         navigate("/dashboard", { replace: true });
       } else {
-        // rejected / suspended answered with 200: no session was created.
-        setNotice({ status: result.status, message: result.message });
+        if (STATUS_INFO[result.status]) {
+          // rejected / suspended answered with 200: no session was created.
+          setNotice({ status: result.status, message: result.message });
+        } else {
+          setError("We couldn't confirm your account status. Please try again or contact the administrator.");
+        }
       }
     } catch (err) {
       const res = err?.response;
@@ -91,7 +94,7 @@ export default function Login() {
       if (!res) {
         setError("Can't reach the server. Check your connection and try again.");
       } else if (STATUS_INFO[data.status]) {
-        setNotice({ status: data.status, message: data.message });
+        setNotice({ status: data.status, message: data.statusMessage || "" });
       } else if (res.status >= 500) {
         setError("The server ran into a problem. Please try again in a few minutes.");
       } else {

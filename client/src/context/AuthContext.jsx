@@ -5,15 +5,11 @@ import { loginUser, getCurrentUser, logoutUser } from "../api/authApi";
 const AuthContext = createContext(null);
 
 /* -------------------------------------------------------------------------
- * API CONTRACT ASSUMPTIONS: confirm with Tamanna.
- *  - /auth/login and /auth/me return the account status as `user.status`
- *    (or top-level `status`): approved | pending_review | needs_changes |
- *    rejected | suspended.
- *  - An account with NO status (the current backend) is treated as approved
- *    so existing users can still log in. Remove LEGACY_DEFAULT_STATUS once the
- *    backend always sends a status.
+ * The backend sends the account status as `user.status` (or top-level `status`) on
+ * login and on /auth/me: approved | pending_review | needs_changes | rejected |
+ * suspended. Existing accounts are marked approved by the backend itself, so a
+ * missing status is NOT treated as approved here: it grants no access.
  * ---------------------------------------------------------------------- */
-const LEGACY_DEFAULT_STATUS = "approved";
 
 // Statuses that may hold a session. Pending / needs-changes users are signed
 // in only so the app can show them their application status; rejected and
@@ -21,7 +17,7 @@ const LEGACY_DEFAULT_STATUS = "approved";
 const SESSION_STATUSES = ["approved", "pending_review", "needs_changes"];
 
 export function getAccountStatus(source) {
-  return source?.user?.status ?? source?.status ?? LEGACY_DEFAULT_STATUS;
+  return source?.user?.status ?? source?.status ?? null;
 }
 
 function clearSession() {
@@ -84,7 +80,7 @@ export function AuthProvider({ children }) {
       localStorage.setItem("user", JSON.stringify(loggedInUser));
       setUser(loggedInUser);
     }
-    return { user: loggedInUser, status, message: data.message || "" };
+    return { user: loggedInUser, status, message: data.statusMessage || data.user?.statusMessage || "" };
   };
 
   // Merge changes (name, profile picture, ...) into the logged-in user and the
