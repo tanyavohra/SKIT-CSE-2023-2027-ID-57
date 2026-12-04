@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Bot, BriefcaseBusiness, RotateCcw, Send, UserRound } from "lucide-react";
-import { sendCareerChat } from "../api/chatbotApi";
+import { isCareerChatReady, sendCareerChat } from "../api/chatbotApi";
 
 const STARTER_PROMPTS = [
   "How can I prepare for a software engineering interview?",
@@ -21,12 +21,48 @@ function formatError(error) {
   return error?.response?.data?.message || "I couldn’t get a reply right now. Please try again shortly.";
 }
 
+function shouldOfferRetry(error) {
+  const code = error?.response?.data?.code;
+  return ["OPENROUTER_BUSY", "OPENROUTER_UNAVAILABLE", "AI_SERVICE_TIMEOUT", "AI_SERVICE_UNAVAILABLE"]
+    .includes(code) || !error?.response;
+}
+
 export default function CareerGuidance() {
   const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [canRetry, setCanRetry] = useState(false);
+  const [aiReady, setAiReady] = useState(false);
   const bottomRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let retryTimer;
+
+    const checkReadiness = async () => {
+      while (!cancelled) {
+        try {
+          if (await isCareerChatReady()) {
+            if (!cancelled) setAiReady(true);
+            return;
+          }
+        } catch (readinessError) {
+          if (readinessError?.response?.status === 401) return;
+        }
+
+        await new Promise((resolve) => {
+          retryTimer = setTimeout(resolve, 4000);
+        });
+      }
+    };
+
+    checkReadiness();
+    return () => {
+      cancelled = true;
+      clearTimeout(retryTimer);
+    };
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -34,12 +70,13 @@ export default function CareerGuidance() {
 
   const sendMessage = async (text = input) => {
     const content = text.trim();
-    if (!content || sending) return;
+    if (!content || sending || !aiReady) return;
 
     const nextMessages = [...messages, { role: "user", content }];
     setMessages(nextMessages);
     setInput("");
     setError("");
+    setCanRetry(false);
     setSending(true);
 
     try {
@@ -47,6 +84,24 @@ export default function CareerGuidance() {
       setMessages((current) => [...current, { role: "assistant", content: reply }]);
     } catch (requestError) {
       setError(formatError(requestError));
+      setCanRetry(shouldOfferRetry(requestError));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const resendLastMessage = async () => {
+    if (sending || !aiReady || messages[messages.length - 1]?.role !== "user") return;
+
+    setError("");
+    setCanRetry(false);
+    setSending(true);
+    try {
+      const reply = await sendCareerChat(messages.slice(-8));
+      setMessages((current) => [...current, { role: "assistant", content: reply }]);
+    } catch (requestError) {
+      setError(formatError(requestError));
+      setCanRetry(shouldOfferRetry(requestError));
     } finally {
       setSending(false);
     }
@@ -84,6 +139,10 @@ export default function CareerGuidance() {
         </header>
 
         <div className="min-h-[380px] space-y-5 px-4 py-6 sm:min-h-[440px] sm:px-7" aria-live="polite" aria-label="Career guidance conversation">
+          <div className={`ml-11 flex items-center gap-2 text-sm ${aiReady ? "text-emerald-700" : "text-[#45464d]"}`} role="status">
+            <span className={`h-2 w-2 rounded-full ${aiReady ? "bg-emerald-600" : "animate-pulse bg-[#0051d5]"}`} />
+            {aiReady ? "AI service is ready. You can send your question." : "AI service is starting. You can type your question while you wait…"}
+          </div>
           {messages.map((message, index) => (
             <div key={`${index}-${message.role}`} className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
               {message.role === "assistant" && (
@@ -116,7 +175,7 @@ export default function CareerGuidance() {
                   key={prompt}
                   type="button"
                   onClick={() => sendMessage(prompt)}
-                  disabled={sending}
+                  disabled={sending || !aiReady}
                   className="rounded-full border border-[#c6c6cd]/50 bg-white px-3 py-2 text-left text-xs font-medium text-[#0051d5] transition hover:border-[#0051d5]/40 hover:bg-[#eff4ff] disabled:opacity-50"
                 >
                   {prompt}
@@ -131,7 +190,17 @@ export default function CareerGuidance() {
           {error && (
             <div className="mb-3 flex items-start gap-2 rounded-lg border border-[#ba1a1a]/20 bg-[#ffdad6]/30 px-3 py-2 text-sm text-[#8c1d18]" role="alert">
               <AlertCircle size={17} className="mt-0.5 shrink-0" />
-              <span>{error}</span>
+              <span className="flex-1">{error}</span>
+              {canRetry && messages[messages.length - 1]?.role === "user" && (
+                <button
+                  type="button"
+                  onClick={resendLastMessage}
+                  disabled={sending || !aiReady}
+                  className="shrink-0 font-semibold underline underline-offset-2 disabled:opacity-50"
+                >
+                  Resend
+                </button>
+              )}
             </div>
           )}
           <form
@@ -159,7 +228,7 @@ export default function CareerGuidance() {
             />
             <button
               type="submit"
-              disabled={sending || !input.trim()}
+              disabled={sending || !aiReady || !input.trim()}
               aria-label="Send career question"
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#0051d5] text-white transition hover:bg-[#003eaa] disabled:cursor-not-allowed disabled:opacity-45"
             >

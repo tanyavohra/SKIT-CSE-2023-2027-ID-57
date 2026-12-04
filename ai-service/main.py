@@ -271,7 +271,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             )
         if response.status_code == 429:
             print("OpenRouter rate limit: provider returned HTTP 429", flush=True)
-            raise HTTPException(status_code=503, detail="Inference provider is busy.")
+            raise HTTPException(status_code=503, detail="OPENROUTER_BUSY")
         if response.is_error:
             # Keep provider details in Render logs so configuration/model errors
             # can be diagnosed without exposing the provider response to users.
@@ -283,9 +283,9 @@ async def chat(request: ChatRequest) -> ChatResponse:
             if response.status_code in (400, 401, 403, 404, 422):
                 raise HTTPException(
                     status_code=502,
-                    detail="The configured AI model or provider credentials were rejected.",
+                    detail="OPENROUTER_CONFIGURATION",
                 )
-            raise HTTPException(status_code=503, detail="Inference is temporarily unavailable.")
+            raise HTTPException(status_code=503, detail="OPENROUTER_UNAVAILABLE")
         response.raise_for_status()
         payload = response.json()
         choice = payload["choices"][0]
@@ -299,4 +299,4 @@ async def chat(request: ChatRequest) -> ChatResponse:
         raise
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
         print(f"OpenRouter response could not be processed: {type(error).__name__}", flush=True)
-        raise HTTPException(status_code=503, detail="Inference is temporarily unavailable.") from None
+        raise HTTPException(status_code=503, detail="OPENROUTER_UNAVAILABLE") from None
