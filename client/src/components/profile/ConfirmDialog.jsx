@@ -10,13 +10,19 @@ export default function ConfirmDialog({
   danger = false,
   loading = false,
   requireText,
+  requirePassword = false,
+  error = "",
   onConfirm,
   onCancel,
 }) {
   const [typed, setTyped] = useState("");
+  const [password, setPassword] = useState("");
 
   useEffect(() => {
-    if (open) setTyped("");
+    if (open) {
+      setTyped("");
+      setPassword("");
+    }
   }, [open]);
 
   useEffect(() => {
@@ -30,7 +36,12 @@ export default function ConfirmDialog({
 
   if (!open) return null;
 
-  const canConfirm = !loading && (!requireText || typed.trim() === requireText);
+  const canConfirm =
+    !loading &&
+    (!requireText || typed.trim() === requireText) &&
+    (!requirePassword || password.length > 0);
+
+  const confirm = () => onConfirm(requirePassword ? password : undefined);
 
   return (
     <div
@@ -76,6 +87,36 @@ export default function ConfirmDialog({
           </div>
         )}
 
+        {requirePassword && (
+          <div className="mt-4">
+            <label htmlFor="confirm-password" className="mb-1.5 block text-xs font-semibold text-[#45464d]">
+              Enter your password to confirm
+            </label>
+            <input
+              id="confirm-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && canConfirm) {
+                  e.preventDefault();
+                  confirm();
+                }
+              }}
+              autoComplete="current-password"
+              disabled={loading}
+              aria-invalid={Boolean(error)}
+              className="h-11 w-full rounded-xl border border-[#c6c6cd] bg-white px-3.5 text-sm text-[#0b1c30] outline-none focus:border-[#0051d5] focus:ring-4 focus:ring-[#0051d5]/15 disabled:opacity-60"
+            />
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-3 rounded-xl border border-[#ba1a1a]/30 bg-[#ffdad6]/40 px-3.5 py-2.5 text-sm text-[#93000a]">
+            {error}
+          </p>
+        )}
+
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
@@ -87,7 +128,7 @@ export default function ConfirmDialog({
           </button>
           <button
             type="button"
-            onClick={onConfirm}
+            onClick={confirm}
             disabled={!canConfirm}
             className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
               danger ? "bg-[#ba1a1a] hover:bg-[#93000a]" : "bg-black hover:bg-[#131b2e]"

@@ -222,8 +222,11 @@ export function getFields(role) {
   return FIELDS_BY_ROLE[role] || STUDENT_FIELDS;
 }
 
+// Shown on the profile page but set at registration, so not part of the edit form.
+const DISPLAY_ONLY_FIELDS = [field("batchYear", "Batch year", "number")];
+
 export function getFieldMap(role) {
-  return Object.fromEntries(getFields(role).map((f) => [f.key, f]));
+  return Object.fromEntries([...DISPLAY_ONLY_FIELDS, ...getFields(role)].map((f) => [f.key, f]));
 }
 
 /* --------------------- Sections shown on the profile --------------------- */
@@ -237,7 +240,7 @@ export const SECTIONS_BY_ROLE = {
       title: "Education",
       icon: "education",
       kind: "facts",
-      fields: ["college", "branch", "graduationYear", "experienceLevel", "cgpa", "backlogCount"],
+      fields: ["college", "branch", "graduationYear", "batchYear", "experienceLevel", "cgpa", "backlogCount"],
     },
     { id: "goals", title: "Career goals", icon: "goals", kind: "list", fields: ["careerGoals"] },
     {

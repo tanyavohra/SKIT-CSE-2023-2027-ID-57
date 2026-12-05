@@ -30,6 +30,14 @@ export async function submitRegistration(payload) {
   return data;
 }
 
+// Corrected details for an account whose status is "needs_changes". Sends
+// { email, password, fullName?, ...role fields }; the server puts the account back
+// into admin review. It does not log the user in.
+export async function resubmitRegistration(payload) {
+  const { data } = await axiosClient.post("/auth/resubmit", payload);
+  return data;
+}
+
 export async function getCurrentUser() {
   const { data } = await axiosClient.get("/auth/me");
   return data;

@@ -14,36 +14,19 @@ import {
 } from "lucide-react";
 import Logo from "../components/Logo";
 import { submitRegistration } from "../api/authApi";
+import {
+  ROLE_OPTIONS,
+  ROLE_FIELDS,
+  validateRoleFields,
+  extractFieldErrors,
+  extractUnmatchedErrors,
+} from "../utils/registrationFields";
 
 /* -------------------------------------------------------------------------
  * API CONTRACT ASSUMPTIONS: confirm each of these with Tamanna.
  * Everything that depends on the backend's naming lives in this block, so a
  * mismatch is a one-line change here.
  * ---------------------------------------------------------------------- */
-
-// Member types the user can pick. There is deliberately no admin option.
-const ROLE_OPTIONS = [
-  { value: "student", label: "Student" },
-  { value: "alumni", label: "Alumni" },
-  { value: "faculty", label: "Faculty" },
-];
-
-// Extra fields per member type, as agreed for registration:
-//   student: branch + batch year, alumni: branch + graduation year, faculty: department.
-// `name` is the JSON key sent to the backend.
-const ROLE_FIELDS = {
-  student: [
-    { name: "branch", label: "Branch", placeholder: "e.g. Computer Science" },
-    { name: "batchYear", label: "Batch year", placeholder: "e.g. 2023", year: true },
-  ],
-  alumni: [
-    { name: "branch", label: "Branch", placeholder: "e.g. Computer Science" },
-    { name: "graduationYear", label: "Graduation year", placeholder: "e.g. 2022", year: true },
-  ],
-  faculty: [
-    { name: "department", label: "Department", placeholder: "e.g. Computer Science" },
-  ],
-};
 
 // Backend response status values we react to (see assumptions list).
 const STATUS_PENDING = "pending_review";
@@ -60,39 +43,6 @@ const ALL_FIELD_NAMES = new Set([
 const INPUT_CLASS =
   "w-full h-11 bg-white border rounded-xl text-[#0b1c30] text-sm placeholder:text-[#76777d]/70 outline-none focus:border-[#0051d5] focus:ring-4 focus:ring-[#0051d5]/15 transition-shadow";
 
-// Turns a backend validation response into { fieldName: message }.
-// Accepts { errors: { field: "msg" } }, { errors: [{ field, message }] }
-// or { errors: { field: ["msg"] } }.
-function extractFieldErrors(data) {
-  const out = {};
-  const raw = data?.errors;
-  if (!raw) return out;
-  if (Array.isArray(raw)) {
-    raw.forEach((item) => {
-      const key = item?.field ?? item?.path ?? item?.param;
-      const msg = item?.message ?? item?.msg;
-      if (key && msg && ALL_FIELD_NAMES.has(key) && !out[key]) out[key] = msg;
-    });
-  } else if (typeof raw === "object") {
-    Object.entries(raw).forEach(([key, value]) => {
-      const msg = Array.isArray(value) ? value[0] : value?.message ?? value;
-      if (ALL_FIELD_NAMES.has(key) && typeof msg === "string") out[key] = msg;
-    });
-  }
-  return out;
-}
-
-// Messages for fields the server complained about that this form doesn't have
-// (e.g. the server asks for something the form doesn't collect). Shown in the banner
-// so the user is never left with "fix the highlighted fields" and nothing highlighted.
-function extractUnmatchedErrors(data) {
-  const raw = data?.errors;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
-  return Object.entries(raw)
-    .filter(([key]) => !ALL_FIELD_NAMES.has(key))
-    .map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value?.message ?? value}`);
-}
-
 function validate(form) {
   const errors = {};
   if (!form.fullName.trim()) errors.fullName = "Enter your full name.";
@@ -104,15 +54,7 @@ function validate(form) {
     errors.role = "Select your member type.";
     return errors;
   }
-  const maxYear = new Date().getFullYear() + 6;
-  ROLE_FIELDS[form.role].forEach((f) => {
-    const value = (form[f.name] || "").trim();
-    if (!value) {
-      errors[f.name] = `${f.label} is required.`;
-    } else if (f.year && (!/^\d{4}$/.test(value) || +value < 1990 || +value > maxYear)) {
-      errors[f.name] = "Enter a valid 4-digit year.";
-    }
-  });
+  Object.assign(errors, validateRoleFields(form.role, form));
   return errors;
 }
 
@@ -203,7 +145,7 @@ export default function Register() {
         setNeedsInfo(
           data?.message || "An admin needs more information before reviewing your application."
         );
-        setFieldErrors(extractFieldErrors(data));
+        setFieldErrors(extractFieldErrors(data, ALL_FIELD_NAMES));
       } else {
         // Do not claim success we can't confirm.
         setFormError(
@@ -216,12 +158,12 @@ export default function Register() {
         setFormError("Can't reach the server. Check your connection and try again. Your details are still filled in.");
       } else {
         const data = res.data || {};
-        const serverFieldErrors = extractFieldErrors(data);
+        const serverFieldErrors = extractFieldErrors(data, ALL_FIELD_NAMES);
         if (res.status === 409) {
           serverFieldErrors.email = serverFieldErrors.email || "An account with this email already exists. Try logging in instead.";
         }
         setFieldErrors(serverFieldErrors);
-        const unmatched = extractUnmatchedErrors(data);
+        const unmatched = extractUnmatchedErrors(data, ALL_FIELD_NAMES);
 
         if (data.status === STATUS_NEEDS_CHANGES || data.code === "more_info_needed") {
           setNeedsInfo(data.message || "An admin needs more information before reviewing your application.");
