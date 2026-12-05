@@ -353,6 +353,7 @@ router.post("/login", async (req, res) => {
         status: accountStatus,
         message: messages[accountStatus] || "Your account is not approved.",
         statusMessage: user.statusMessage || "",
+        role: user.role,
       });
     }
 
@@ -463,7 +464,7 @@ router.delete("/delete-account", authMiddleware, async (req, res) => {
     );
 
     if (!isPasswordCorrect) {
-      return res.status(401).json({
+      return res.status(403).json({
         message: "Incorrect password",
       });
     }

@@ -320,18 +320,18 @@ router.get("/user/:id", authMiddleware, async (req, res) => {
     }).lean();
 
     const publicFields = [
-      "branch",
-      "graduationYear",
-      "batchYear",
-      "department",
-      "bio",
-      "skills",
-      "interests",
-      "currentRole",
-      "currentCompany",
-      "careerDomain",
-      "linkedin",
-    ];
+  "branch",
+  "graduationYear",
+  "batchYear",
+  "department",
+  "bio",
+  "skills",
+  "interests",
+  "currentRole",
+  "currentCompany",
+  "careerDomain",
+  "profilePicture",
+];
 
     const safeProfile = {};
 
@@ -342,6 +342,10 @@ router.get("/user/:id", authMiddleware, async (req, res) => {
         safeProfile[field] = value;
       }
     });
+    // Show LinkedIn only when its visibility is public
+if (profile?.visibility?.linkedin === "public") {
+  safeProfile.linkedin = profile.linkedin;
+}
 
     return res.status(200).json({
       user: {
@@ -366,10 +370,13 @@ router.get("/user/:id", authMiddleware, async (req, res) => {
 
 
 // Get current user's profile and account information
+
 router.get("/", authMiddleware, async (req, res) => {
   try {
     const [user, profile] = await Promise.all([
-      User.findById(req.userId).select("fullName email role"),
+      User.findById(req.userId).select(
+        "fullName email role branch batchYear graduationYear department"
+      ),
       Profile.findOne({ userId: req.userId }),
     ]);
 
@@ -379,8 +386,13 @@ router.get("/", authMiddleware, async (req, res) => {
       });
     }
 
+    const userData = user.toObject();
+
     return res.status(200).json({
-      user,
+      user: {
+        ...userData,
+        year: user.batchYear ?? user.graduationYear ?? null,
+      },
       profile: profile || {},
     });
   } catch (error) {

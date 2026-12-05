@@ -52,6 +52,32 @@ router.get(
     }
   }
 );
+// Get all approved and suspended users
+router.get(
+  "/users",
+  authMiddleware,
+  adminMiddleware,
+  async (req, res) => {
+    try {
+      const users = await User.find({
+        status: { $in: ["approved", "suspended"] },
+      })
+        .select("-password")
+        .sort({ createdAt: -1 });
+
+      return res.status(200).json({
+        count: users.length,
+        users,
+      });
+    } catch (error) {
+      console.error("Fetch users error:", error.message);
+
+      return res.status(500).json({
+        message: "Server error",
+      });
+    }
+  }
+);
 
 // Approve a user registration
 router.patch(
