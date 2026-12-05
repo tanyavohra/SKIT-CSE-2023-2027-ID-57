@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, BriefcaseBusiness, ChevronDown, Home, LogOut, Sparkles, User } from "lucide-react";
+import { Bell, BriefcaseBusiness, ChevronDown, Home, LogOut, ShieldCheck, Sparkles, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import logo from "../assets/alumni-connect-logo.png";
 import { resolveImageUrl } from "../utils/profileFields";
@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { to: "/events", label: "Events & Chapters" },
   { to: "/directory", label: "Directory" },
   { to: "/recommendations", label: "For You", icon: Sparkles },
+  { to: "/admin", label: "Admin", icon: ShieldCheck },
 ];
 
 const FOOTER_LINKS = ["Features", "Documentation", "Pricing", "Privacy Policy", "Terms of Service"];
@@ -139,7 +140,11 @@ function ProfileMenu() {
 
 export default function AppLayout() {
   const { user } = useAuth();
-  const navItems = NAV_ITEMS.filter((item) => item.to !== "/recommendations" || user?.role === "student");
+  const navItems = NAV_ITEMS.filter((item) => {
+    if (item.to === "/recommendations") return user?.role === "student";
+    if (item.to === "/admin") return user?.role === "admin";
+    return true;
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8f9ff] text-[#0b1c30]">

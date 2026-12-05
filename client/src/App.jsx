@@ -10,6 +10,7 @@ import CareerGuidance from "./pages/CareerGuidance";
 import Profile from "./pages/Profile";
 import Directory from "./pages/Directory";
 import Recommendations from "./pages/Recommendations";
+import AdminReview from "./pages/AdminReview";
 
 export default function App() {
   return (
@@ -34,6 +35,14 @@ export default function App() {
             <Route path="/directory" element={<Directory />} />
             <Route path="/recommendations" element={<Recommendations />} />
             <Route path="/alma-mater" element={<ComingSoon title="Alma Mater" />} />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute roles={["admin"]}>
+                  <AdminReview />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/profile" element={<Profile />} />
             <Route path="/profile/:id" element={<Profile />} />
             <Route path="/messages" element={<ComingSoon title="Messages" />} />
