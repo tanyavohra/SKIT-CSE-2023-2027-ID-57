@@ -32,6 +32,22 @@ function validateMessages(messages) {
   return null;
 }
 
+router.get("/status", authMiddleware, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  const serviceUrl = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
+
+  try {
+    const response = await fetch(`${serviceUrl.replace(/\/$/, "")}/health`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    return res.status(200).json({ ready: response.ok });
+  } catch {
+    // A sleeping Render service may not answer until it has finished starting.
+    // Keep this endpoint quick so the client can poll while it wakes.
+    return res.status(200).json({ ready: false });
+  }
+});
+
 router.post("/chat", authMiddleware, async (req, res) => {
   const validationError = validateMessages(req.body?.messages);
   if (validationError) {
@@ -119,8 +135,31 @@ router.post("/chat", authMiddleware, async (req, res) => {
     const result = await response.json().catch(() => ({}));
     if (!response.ok || typeof result.reply !== "string" || !result.reply.trim()) {
       await releaseReservation();
+      if (result.detail === "OPENROUTER_BUSY") {
+        return res.status(503).json({
+          code: "OPENROUTER_BUSY",
+          message: "OpenRouter is busy right now. Your message is still here; please resend it in a moment.",
+        });
+      }
+      if (result.detail === "OPENROUTER_UNAVAILABLE") {
+        return res.status(503).json({
+          code: "OPENROUTER_UNAVAILABLE",
+          message: "OpenRouter is temporarily unavailable. Your message is still here; please try again shortly.",
+        });
+      }
+      if ([
+        "OPENROUTER_CONFIGURATION",
+        "OpenRouter is not configured.",
+        "OpenRouter model is not configured.",
+      ].includes(result.detail)) {
+        return res.status(502).json({
+          code: "OPENROUTER_CONFIGURATION",
+          message: "The AI provider configuration needs attention. Please try again later.",
+        });
+      }
       const status = response.status === 503 ? 503 : 502;
       return res.status(status).json({
+        code: status === 503 ? "AI_SERVICE_UNAVAILABLE" : "AI_SERVICE_ERROR",
         message: status === 503
           ? "Career guidance is temporarily unavailable. Please try again later."
           : "I couldn’t prepare a response just now. Please try again.",
@@ -132,10 +171,16 @@ router.post("/chat", authMiddleware, async (req, res) => {
   } catch (error) {
     await releaseReservation();
     if (error.name === "TimeoutError" || error.name === "AbortError") {
-      return res.status(504).json({ message: "The reply took too long. Please try again." });
+      return res.status(504).json({
+        code: "AI_SERVICE_TIMEOUT",
+        message: "The AI service took too long to respond. Your message is still here; please resend it.",
+      });
     }
     console.error("Career chatbot request failed:", error.message);
-    return res.status(503).json({ message: "Career guidance is temporarily unavailable." });
+    return res.status(503).json({
+      code: "AI_SERVICE_UNAVAILABLE",
+      message: "Career guidance is temporarily unavailable. Your message is still here; please try again shortly.",
+    });
   }
 });
 

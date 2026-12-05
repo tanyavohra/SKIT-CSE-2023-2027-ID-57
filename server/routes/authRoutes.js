@@ -1,12 +1,17 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
+const Profile = require("../models/Profile");
 const jwt = require("jsonwebtoken");
 const authMiddleware = require("../middleware/authMiddleware");
+const Message = require("../models/Message");
+const Job = require("../models/Job");
+const ChatRateLimit = require("../models/ChatRateLimit");
+
 
 const router = express.Router();
 
-// Register user
+
 router.post("/register", async (req, res) => {
   try {
     const {
@@ -14,33 +19,30 @@ router.post("/register", async (req, res) => {
       email,
       password,
       role,
-      studentId,
-      program,
       branch,
       batchYear,
       graduationYear,
-      alumniId,
       department,
     } = req.body;
 
     const errors = {};
 
     // Common validation
-    if (!fullName?.trim()) {
-      errors.fullName = "Full name is required";
-    }
+   if (typeof fullName !== "string" || !fullName.trim()) {
+  errors.fullName = "Full name is required";
+}
 
-    if (!email?.trim()) {
-      errors.email = "Email is required";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = "Enter a valid email address";
-    }
+if (typeof email !== "string" || !email.trim()) {
+  errors.email = "Email is required";
+} else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+  errors.email = "Enter a valid email address";
+}
 
-    if (!password) {
-      errors.password = "Password is required";
-    } else if (password.length < 6) {
-      errors.password = "Password must be at least 6 characters";
-    }
+    if (typeof password !== "string" || !password) {
+  errors.password = "Password is required";
+} else if (password.length < 8) {
+  errors.password = "Password must be at least 8 characters";
+}
 
     if (!role || !["student", "alumni", "faculty"].includes(role)) {
       errors.role = "Select a valid registration role";
@@ -48,30 +50,39 @@ router.post("/register", async (req, res) => {
 
     // Student validation
     if (role === "student") {
-      if (!studentId?.trim()) errors.studentId = "Student ID is required";
-      if (!program?.trim()) errors.program = "Program is required";
-      if (!branch?.trim()) errors.branch = "Branch is required";
+    if (typeof branch !== "string" || !branch.trim()) {
+  errors.branch = "Branch is required";
+}
 
-      if (!batchYear || !Number.isInteger(Number(batchYear))) {
-        errors.batchYear = "Valid batch year is required";
-      }
+    if (
+  !["string", "number"].includes(typeof batchYear) ||
+  String(batchYear).trim() === "" ||
+  !Number.isInteger(Number(batchYear))
+) {
+  errors.batchYear = "Valid batch year is required";
+}
     }
 
     // Alumni validation
     if (role === "alumni") {
-      if (!graduationYear || !Number.isInteger(Number(graduationYear))) {
-        errors.graduationYear = "Valid graduation year is required";
-      }
+      if (typeof branch !== "string" || !branch.trim()) {
+  errors.branch = "Branch is required";
+}
+
+     if (
+  !["string", "number"].includes(typeof graduationYear) ||
+  String(graduationYear).trim() === "" ||
+  !Number.isInteger(Number(graduationYear))
+) {
+  errors.graduationYear = "Valid graduation year is required";
+}
     }
 
     // Faculty validation
     if (role === "faculty") {
-      if (!alumniId?.trim()) errors.alumniId = "Faculty ID is required";
-      if (!program?.trim()) errors.program = "Program is required";
-      if (!branch?.trim()) errors.branch = "Branch is required";
-      if (!department?.trim()) {
-        errors.department = "Department is required";
-      }
+      if (typeof department !== "string" || !department.trim()) {
+  errors.department = "Department is required";
+}
     }
 
     if (Object.keys(errors).length > 0) {
@@ -104,23 +115,20 @@ router.post("/register", async (req, res) => {
       password: hashedPassword,
       role,
       status: "pending_review",
+      statusMessage: "",
 
       ...(role === "student" && {
-        studentId,
-        program,
-        branch,
+        branch: branch.trim(),
         batchYear: Number(batchYear),
       }),
 
       ...(role === "alumni" && {
+        branch: branch.trim(),
         graduationYear: Number(graduationYear),
       }),
 
       ...(role === "faculty" && {
-        alumniId,
-        program,
-        branch,
-        department,
+        department: department.trim(),
       }),
     });
 
@@ -132,7 +140,7 @@ router.post("/register", async (req, res) => {
         email: user.email,
         role: user.role,
         status: user.status,
-        statusMessage: user.statusMessage,
+        statusMessage: user.statusMessage || "",
       },
     });
   } catch (error) {
@@ -150,6 +158,152 @@ router.post("/register", async (req, res) => {
   }
 });
 
+
+
+router.post("/resubmit", async (req, res) => {
+  try {
+    const {
+      email,
+      password,
+      fullName,
+      branch,
+      batchYear,
+      graduationYear,
+      department,
+    } = req.body;
+
+    if (
+  typeof email !== "string" ||
+  !email.trim() ||
+  typeof password !== "string" ||
+  !password
+) {
+  return res.status(400).json({
+    message: "Email and password are required",
+  });
+}
+
+    const user = await User.findOne({
+      email: email.trim().toLowerCase(),
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        message: "Invalid email or password",
+      });
+    }
+
+    const isPasswordCorrect = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!isPasswordCorrect) {
+      return res.status(401).json({
+        message: "Invalid email or password",
+      });
+    }
+
+    if (user.status !== "needs_changes") {
+      return res.status(400).json({
+        message: "Your account is not awaiting changes",
+        status: user.status || "approved",
+      });
+    }
+
+    const errors = {};
+
+   if (
+  fullName !== undefined &&
+  (typeof fullName !== "string" || !fullName.trim())
+) {
+  errors.fullName = "Full name cannot be empty";
+}
+
+    if (user.role === "student") {
+      if (typeof branch !== "string" || !branch.trim()) {
+  errors.branch = "Branch is required";
+}
+
+   if (
+  !["string", "number"].includes(typeof batchYear) ||
+  String(batchYear).trim() === "" ||
+  !Number.isInteger(Number(batchYear))
+) {
+  errors.batchYear = "Valid batch year is required";
+}
+    }
+
+    if (user.role === "alumni") {
+     if (typeof branch !== "string" || !branch.trim()) {
+  errors.branch = "Branch is required";
+}
+
+      if (
+  !["string", "number"].includes(typeof graduationYear) ||
+  String(graduationYear).trim() === "" ||
+  !Number.isInteger(Number(graduationYear))
+) {
+  errors.graduationYear = "Valid graduation year is required";
+}
+    }
+
+   if (
+  user.role === "faculty" &&
+  (typeof department !== "string" || !department.trim())
+) {
+  errors.department = "Department is required";
+}
+
+    if (Object.keys(errors).length > 0) {
+      return res.status(400).json({
+        message: "Please correct the highlighted fields",
+        errors,
+      });
+    }
+
+    if (fullName !== undefined) {
+      user.fullName = fullName.trim();
+    }
+
+    if (user.role === "student") {
+      user.branch = branch.trim();
+      user.batchYear = Number(batchYear);
+    }
+
+    if (user.role === "alumni") {
+      user.branch = branch.trim();
+      user.graduationYear = Number(graduationYear);
+    }
+
+    if (user.role === "faculty") {
+      user.department = department.trim();
+    }
+
+    user.status = "pending_review";
+    user.statusMessage = "";
+
+    await user.save();
+
+    return res.status(200).json({
+      message: "Details resubmitted successfully. Your account is pending admin approval.",
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+        statusMessage: user.statusMessage,
+      },
+    });
+  } catch (error) {
+    console.error("Resubmit registration error:", error.message);
+
+    return res.status(500).json({
+      message: "Server error",
+    });
+  }
+});
 
 
 router.post("/login", async (req, res) => {
@@ -203,11 +357,14 @@ router.post("/login", async (req, res) => {
     }
 
     // Generate JWT only for approved users
-    const token = jwt.sign(
-      { userId: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: "1d" }
-    );
+   const token = jwt.sign(
+  {
+    userId: user._id,
+    tokenVersion: user.tokenVersion || 0,
+  },
+  process.env.JWT_SECRET,
+  { expiresIn: "7d" }
+);
 
     return res.status(200).json({
       message: "Login successful",
@@ -261,6 +418,84 @@ router.get("/me", authMiddleware, async (req, res) => {
   }
 });
 
+
+router.post("/logout", authMiddleware, async (req, res) => {
+  try {
+    await User.findByIdAndUpdate(req.userId, {
+      $inc: { tokenVersion: 1 },
+    });
+
+    return res.status(200).json({
+      message: "Logged out successfully. Please log in again.",
+    });
+  } catch (error) {
+    console.error("Logout error:", error.message);
+
+    return res.status(500).json({
+      message: "Server error during logout",
+    });
+  }
+});
+
+
+
+router.delete("/delete-account", authMiddleware, async (req, res) => {
+  try {
+    const { password } = req.body;
+
+    if (!password) {
+      return res.status(400).json({
+        message: "Password confirmation is required",
+      });
+    }
+
+    const user = await User.findById(req.userId);
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    const isPasswordCorrect = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!isPasswordCorrect) {
+      return res.status(401).json({
+        message: "Incorrect password",
+      });
+    }
+    await Message.deleteMany({
+  $or: [
+    { sender: user._id },
+    { recipient: user._id },
+  ],
+});
+
+await Job.deleteMany({ postedBy: user._id });
+
+await ChatRateLimit.deleteMany({ userId: user._id });
+
+
+    // Delete the user's profile
+    await Profile.deleteOne({ userId: user._id });
+
+    // Delete the user account
+    await User.deleteOne({ _id: user._id });
+
+    return res.status(200).json({
+      message: "Account deleted successfully",
+    });
+  } catch (error) {
+    console.error("Account deletion error:", error.message);
+
+    return res.status(500).json({
+      message: "Server error during account deletion",
+    });
+  }
+});
 
 
 
