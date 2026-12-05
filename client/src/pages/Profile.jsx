@@ -77,6 +77,7 @@ export default function Profile() {
   const [serverErrors, setServerErrors] = useState(null); // field errors from the last failed save
   const [reloadKey, setReloadKey] = useState(0);
   const [confirm, setConfirm] = useState(null); // "delete" | "block" | "disconnect" | null
+  const [deleteError, setDeleteError] = useState("");
   const [toast, setToast] = useState(null); // { message, type }
 
   const toastTimer = useRef(null);
@@ -217,16 +218,21 @@ export default function Profile() {
     }
   };
 
-  const handleDeleteAccount = async () => {
+  const handleDeleteAccount = async (password) => {
     setActionBusy(true);
+    setDeleteError("");
     try {
-      await deleteMyAccount();
+      await deleteMyAccount(password);
       await logout();
       navigate("/login", { replace: true });
     } catch (err) {
+      // Keep the dialog open so a mistyped password can just be typed again.
       setActionBusy(false);
-      setConfirm(null);
-      showToast(errMsg(err, "Could not delete your account. Please try again."), "error");
+      setDeleteError(
+        !err?.response
+          ? "Can't reach the server. Check your connection and try again."
+          : errMsg(err, "Could not delete your account. Please try again.")
+      );
     }
   };
 
@@ -296,9 +302,9 @@ export default function Profile() {
       "Could not unblock this user."
     );
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (password) => {
     if (confirm === "delete") {
-      await handleDeleteAccount();
+      await handleDeleteAccount(password);
       return;
     }
     if (confirm === "block") {
@@ -341,6 +347,7 @@ export default function Profile() {
         "This permanently deletes your account, profile and connections. This can't be undone.",
       confirmLabel: "Delete account",
       requireText: "DELETE",
+      requirePassword: true,
     },
     block: {
       title: `Block ${displayName}?`,
@@ -409,7 +416,10 @@ export default function Profile() {
             onDecline={handleDecline}
             onDisconnect={() => setConfirm("disconnect")}
             onMessage={() => navigate(`/messages/${shownUser.id}`)}
-            onDeleteAccount={() => setConfirm("delete")}
+            onDeleteAccount={() => {
+              setDeleteError("");
+              setConfirm("delete");
+            }}
             onBlock={() => setConfirm("block")}
             onUnblock={handleUnblock}
           />
@@ -501,6 +511,8 @@ export default function Profile() {
         message={confirmConfig?.message}
         confirmLabel={confirmConfig?.confirmLabel}
         requireText={confirmConfig?.requireText}
+        requirePassword={confirmConfig?.requirePassword}
+        error={confirm === "delete" ? deleteError : ""}
         danger
         loading={actionBusy}
         onConfirm={handleConfirm}

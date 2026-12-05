@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Lock, Mail, KeyRound, Eye, EyeOff } from "lucide-react";
 import Logo from "../components/Logo";
 import { useAuth } from "../context/AuthContext";
+import ResubmitForm from "../components/ResubmitForm";
 
 /* -------------------------------------------------------------------------
  * Backend contract used here:
@@ -24,7 +25,7 @@ const STATUS_INFO = {
   needs_changes: {
     tone: "warn",
     title: "Your application needs changes",
-    next: "An administrator asked for more information. Follow the note below, or contact the administrator if you can't resubmit.",
+    next: "An administrator asked you to update your registration details. Read the note, correct the details and resubmit your application.",
   },
   rejected: {
     tone: "error",
@@ -62,6 +63,7 @@ export default function Login() {
   const [error, setError] = useState(""); // plain failure (bad password, network...)
   const [notice, setNotice] = useState(null); // { status, message } for account statuses
   const [loading, setLoading] = useState(false);
+  const [showResubmit, setShowResubmit] = useState(false);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -71,6 +73,7 @@ export default function Login() {
     e.preventDefault();
     setError("");
     setNotice(null);
+    setShowResubmit(false);
     setLoading(true);
     try {
       const result = await login(form.email.trim(), form.password);
@@ -94,7 +97,7 @@ export default function Login() {
       if (!res) {
         setError("Can't reach the server. Check your connection and try again.");
       } else if (STATUS_INFO[data.status]) {
-        setNotice({ status: data.status, message: data.statusMessage || "" });
+        setNotice({ status: data.status, message: data.statusMessage || "", role: data.role });
       } else if (res.status >= 500) {
         setError("The server ran into a problem. Please try again in a few minutes.");
       } else {
@@ -147,11 +150,20 @@ export default function Login() {
             <p className="text-sm text-[#45464d] mt-1">Enter your credentials to access your workspace.</p>
           </div>
 
-          {info && (
+          {info && !showResubmit && (
             <div role="alert" className={`mb-4 rounded-xl border px-3.5 py-3 text-sm ${TONE_CLASS[info.tone]}`}>
               <p className="font-semibold">{info.title}</p>
               {notice.message && <p className="mt-1">{notice.message}</p>}
               <p className="mt-1">{info.next}</p>
+              {notice.status === "needs_changes" && !showResubmit && (
+                <button
+                  type="button"
+                  onClick={() => setShowResubmit(true)}
+                  className="mt-3 inline-flex h-9 items-center rounded-lg bg-black px-3.5 text-sm font-semibold text-white hover:bg-[#131b2e]"
+                >
+                  Update and resubmit
+                </button>
+              )}
             </div>
           )}
 
@@ -164,6 +176,19 @@ export default function Login() {
             </div>
           )}
 
+          {showResubmit ? (
+            <ResubmitForm
+              email={form.email.trim()}
+              password={form.password}
+              role={notice?.role}
+              note={notice?.message}
+              onCancel={() => setShowResubmit(false)}
+              onSubmitted={(message) => {
+                setShowResubmit(false);
+                setNotice({ status: "pending_review", message });
+              }}
+            />
+          ) : (
           <form className="space-y-4" onSubmit={handleSubmit}>
             {/* Email */}
             <div>
@@ -227,6 +252,7 @@ export default function Login() {
               {loading ? "Logging in..." : "Log In"}
             </button>
           </form>
+          )}
         </div>
       </main>
     </div>

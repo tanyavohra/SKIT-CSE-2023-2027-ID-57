@@ -1,4 +1,3 @@
-
 import axiosClient from "./axiosClient";
 
 // GET /api/profile
@@ -55,7 +54,7 @@ export async function uploadProfilePicture(file) {
   return data.profilePicture;
 }
 
-// DELETE /api/auth/me
-export async function deleteMyAccount() {
-  await axiosClient.delete("/auth/me");
+// DELETE /api/auth/delete-account  (the server requires the account password)
+export async function deleteMyAccount(password) {
+  await axiosClient.delete("/auth/delete-account", { data: { password } });
 }
