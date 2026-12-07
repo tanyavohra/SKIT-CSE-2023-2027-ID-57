@@ -21,7 +21,9 @@ MAX_COMPLETION_TOKENS = 1200
 CAREER_TERMS = re.compile(
     r"\b(career|job|intern(ship)?|resume|curriculum vitae|\bcv\b|interview|"
     r"skill(s)?|profession(al)?|work(place)?|industry|mentor(ship)?|salary|"
-    r"promotion|course|degree|learn(ing)?|portfolio|network(ing)?|placement|"
+    r"promotion|course|degree|learn(ing)?|study(ing)?|educat(e|ion|ional)?|"
+    r"train(ing)?|certification|major|portfolio|design(er)?|designer|"
+    r"ui|ux|product design|graphic design|network(ing)?|placement|"
     r"recruit(ment|er|ing)?|employment|switch(ing)?|occupation|student|alumni|"
     r"graduate|college|university|engineer(ing)?|developer|coding|software|"
     r"job-search|job search|work experience|career path|career change)\b",
