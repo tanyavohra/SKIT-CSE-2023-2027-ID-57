@@ -241,6 +241,7 @@ async def health() -> dict[str, str]:
 
 @app.post("/match", response_model=MatchResponse, dependencies=[Depends(require_internal_token)])
 async def match(request: MatchRequest) -> MatchResponse:
+    print(f"Mentor matching request received ({len(request.alumni)} alumni submitted).", flush=True)
     candidates = [
         profile
         for profile in request.alumni
@@ -258,7 +259,9 @@ async def match(request: MatchRequest) -> MatchResponse:
         profile_text(profile, student=False) for profile in candidates
     ]
     try:
+        print(f"Loading mentor matching model: {model_id}", flush=True)
         model = await run_in_threadpool(load_matching_model, model_id)
+        print(f"Encoding mentor matching profiles ({len(texts)} profiles).", flush=True)
         embeddings = await run_in_threadpool(
             model.encode,
             texts,
@@ -266,11 +269,12 @@ async def match(request: MatchRequest) -> MatchResponse:
             show_progress_bar=False,
             convert_to_numpy=True,
         )
+        print("Mentor matching completed successfully.", flush=True)
         return MatchResponse(matches=score_profiles(request.student, candidates, embeddings))
     except HTTPException:
         raise
     except Exception as error:
-        print(f"Mentor matching failed: {type(error).__name__}", flush=True)
+        print(f"Mentor matching failed: {type(error).__name__}: {error}", flush=True)
         raise HTTPException(status_code=503, detail="Mentor matching is temporarily unavailable.") from None
 
 
