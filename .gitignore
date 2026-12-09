@@ -3,3 +3,5 @@ node_modules/
 .env.local
 dist/
 .env.example
+server/seedDemo.js
+server/DEMO_DATA.md

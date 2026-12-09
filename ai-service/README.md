@@ -14,11 +14,11 @@ The matching model loads on the first `/match` request and is cached in the runn
 
 ## Mentor matching API
 
-`POST /match` requires the `X-Internal-Token` header. The Express backend supplies one student profile and a list of alumni profiles. The service embeds skills, interests, student experience level and job preference, and alumni career domain and current role. It removes alumni whose `isOpenToMentoring` value is not `true`, ranks the rest by cosine similarity, and returns the top-to-bottom list with a 0-100 cosine score and exact shared skill/interest reasons.
+`POST /match` requires the `X-Internal-Token` header. The Express backend supplies one student profile and a list of alumni profiles. The service embeds skills, interests, branch, graduation year, location, student career goals, experience level and job preference, plus alumni mentoring interests, branch, graduation year, location, career domain, current role and years of experience. It removes alumni whose `isOpenToMentoring` value is not `true`, ranks the rest by cosine similarity, and returns the top-to-bottom list with a 0-100 cosine score and reasons for exact shared skills, interests, goals, branch, cohort and location where available.
 
 The endpoint accepts these relevant profile fields:
 
-- Student: `id`, `skills`, `interests`, `experienceLevel`, `jobPreference`
-- Alumni: `id`, `skills`, `interests`, `careerDomain`, `currentRole`, `isOpenToMentoring`
+- Student: `id`, `skills`, `interests`, `careerGoals`, `branch`, `graduationYear`, `location`, `experienceLevel`, `jobPreference`
+- Alumni: `id`, `skills`, `interests`, `branch`, `graduationYear`, `location`, `careerDomain`, `currentRole`, `yearsOfExperience`, `isOpenToMentoring`
 
-The score is a scaled cosine similarity, not a probability. Branch, graduation year, location, employer, name, and contact details are not sent to the AI matcher or included in its ranking.
+The score is a scaled cosine similarity, not a probability. Employer, name, and contact details are not sent to the AI matcher or included in its ranking. The local fallback uses the same profile categories, with explicit weights and exact-match/overlap scoring.
