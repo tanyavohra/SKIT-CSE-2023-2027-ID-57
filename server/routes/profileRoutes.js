@@ -293,7 +293,10 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
               isOpenToMentoring: profile.isOpenToMentoring === true,
             })),
           }),
-          signal: AbortSignal.timeout(25000),
+          // The AI service loads the sentence-transformer model on its first
+          // request. Allow enough time for a cold start/model download instead
+          // of dropping into local scoring after 25 seconds.
+          signal: AbortSignal.timeout(120000),
         });
 
         const result = await response.json().catch(() => ({}));
@@ -323,7 +326,9 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
           );
         }
       } catch (error) {
-        console.warn(`AI mentor matching unavailable (${error.name}); using local scoring.`);
+        console.warn(
+          `AI mentor matching unavailable (${error.name}: ${error.message}); using local scoring.`
+        );
       }
     }
 
