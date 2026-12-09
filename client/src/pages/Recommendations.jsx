@@ -5,12 +5,17 @@ import { getAlumniRecommendations } from "../api/recommendationsApi";
 import { getHeadline, getInitials, resolveImageUrl } from "../utils/profileFields";
 
 export default function Recommendations() {
-  const [state, setState] = useState({ loading: true, error: "", people: [] });
+  const [state, setState] = useState({ loading: true, error: "", people: [], matchingMethod: "" });
 
   useEffect(() => {
     const controller = new AbortController();
     getAlumniRecommendations(controller.signal)
-      .then((people) => setState({ loading: false, error: "", people }))
+      .then(({ recommendations, matchingMethod }) => setState({
+        loading: false,
+        error: "",
+        people: recommendations,
+        matchingMethod,
+      }))
       .catch((error) => {
         if (controller.signal.aborted) return;
         setState({ loading: false, error: error?.response?.data?.message || "We couldn't find recommendations right now.", people: [] });
@@ -25,6 +30,12 @@ export default function Recommendations() {
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#0b1c30]">Alumni recommendations</h1>
         <p className="mt-1 text-sm text-[#45464d]">Matches are ranked using profile details and show why each alumni may be relevant.</p>
       </div>
+
+      {!state.loading && !state.error && state.people.length > 0 && state.matchingMethod === "semantic" && (
+        <p className="rounded-lg border border-[#0051d5]/15 bg-[#eff4ff] px-4 py-3 text-sm text-[#26466f]">
+          AI was used for this match. Your identifying information (name, contact details, and account ID) was not sent; only career and skills profile details relevant to this analysis were used. The match score is a similarity score, not a probability.
+        </p>
+      )}
 
       {state.loading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-[#45464d]" role="status"><Loader2 size={18} className="animate-spin" /> Finding matches…</div>

@@ -257,6 +257,7 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
   .lean();
 
     let recommendations;
+    let matchingMethod = "fallback";
     const serviceUrl = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
     const serviceToken = process.env.AI_SERVICE_TOKEN;
     if (serviceToken) {
@@ -269,7 +270,7 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
           },
           body: JSON.stringify({
             student: {
-              id: String(req.userId),
+              id: "student",
               skills: student.skills || [],
               interests: student.interests || [],
               careerGoals: student.careerGoals || [],
@@ -279,8 +280,8 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
               experienceLevel: student.experienceLevel || "",
               jobPreference: student.jobPreference || "",
             },
-            alumni: profiles.map((profile) => ({
-              id: String(profile.userId?._id || profile.userId),
+            alumni: profiles.map((profile, index) => ({
+              id: `candidate-${index}`,
               skills: profile.skills || [],
               interests: profile.interests || [],
               branch: profile.branch || "",
@@ -297,12 +298,13 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
 
         const result = await response.json().catch(() => ({}));
         if (response.ok && Array.isArray(result.matches)) {
-          const profilesByUserId = new Map(
-            profiles.map((profile) => [String(profile.userId?._id || profile.userId), profile])
+          matchingMethod = "semantic";
+          const profilesByMatchId = new Map(
+            profiles.map((profile, index) => [`candidate-${index}`, profile])
           );
           recommendations = result.matches
             .map((match) => {
-              const profile = profilesByUserId.get(String(match.id));
+              const profile = profilesByMatchId.get(String(match.id));
               if (!profile || profile.isOpenToMentoring !== true) return null;
               return {
                 ...profile,
@@ -329,7 +331,7 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
         .map(({ profile, score, reasons }) => ({ ...profile, matchScore: score, matchReasons: reasons }));
     }
 
-    return res.status(200).json({ recommendations });
+    return res.status(200).json({ recommendations, matchingMethod });
   } catch (error) {
     console.error("Alumni recommendations error:", error.message);
     return res.status(500).json({ message: "Server error while finding alumni recommendations." });
