@@ -13,43 +13,73 @@ function scoreMatch(student, alumni) {
   let score = 0;
   let availableWeight = 0;
 
+  const termSet = (values) => new Set((values || []).map(normalize).filter(Boolean));
+  const overlapScore = (first, second) => {
+    const a = termSet(first);
+    const b = termSet(second);
+    if (!a.size || !b.size) return null;
+    return [...a].filter((value) => b.has(value)).length / new Set([...a, ...b]).size;
+  };
+  const addOverlap = (first, second, weight, label) => {
+    const similarity = overlapScore(first, second);
+    if (similarity === null) return;
+    availableWeight += weight;
+    score += similarity * weight;
+    const shared = [...termSet(first)].filter((value) => termSet(second).has(value));
+    if (shared.length) reasons.push(`${label}: ${shared.slice(0, 4).join(", ")}`);
+  };
+
   if (student.branch && alumni.branch) {
-    availableWeight += 25;
+    availableWeight += 20;
     if (normalize(student.branch) === normalize(alumni.branch)) {
-      score += 25;
+      score += 20;
       reasons.push("Same branch");
     }
   }
 
   if (Number.isFinite(student.graduationYear) && Number.isFinite(alumni.graduationYear)) {
-    availableWeight += 20;
+    availableWeight += 10;
     const yearsApart = Math.abs(student.graduationYear - alumni.graduationYear);
-    const points = yearsApart === 0 ? 20 : yearsApart <= 1 ? 15 : yearsApart <= 2 ? 10 : yearsApart <= 3 ? 5 : 0;
+    const points = yearsApart === 0 ? 10 : yearsApart <= 1 ? 7.5 : yearsApart <= 2 ? 5 : yearsApart <= 3 ? 2.5 : 0;
     score += points;
     if (yearsApart <= 3) reasons.push(`${yearsApart === 0 ? "Same" : `${yearsApart} year${yearsApart === 1 ? "" : "s"} apart`} graduation year`);
   }
 
-  const studentSkills = new Set((student.skills || []).map(normalize).filter(Boolean));
-  const alumniSkills = new Set((alumni.skills || []).map(normalize).filter(Boolean));
-  if (studentSkills.size && alumniSkills.size) {
-    availableWeight += 25;
-    const overlap = [...studentSkills].filter((skill) => alumniSkills.has(skill));
-    const similarity = overlap.length / new Set([...studentSkills, ...alumniSkills]).size;
-    const points = similarity >= 0.5 ? 25 : similarity >= 0.3 ? 15 : similarity >= 0.1 ? 8 : 0;
-    score += points;
-    if (overlap.length) reasons.push(`Shared skills: ${overlap.slice(0, 4).join(", ")}`);
+  addOverlap(student.skills, alumni.skills, 25, "Shared skills");
+  addOverlap(student.interests, alumni.interests, 15, "Shared interests");
+  addOverlap(
+    student.careerGoals,
+    [...(alumni.interests || []), alumni.careerDomain, alumni.currentRole],
+    15,
+    "Career goal overlap"
+  );
+  addOverlap(
+    [student.jobPreference],
+    [alumni.careerDomain, alumni.currentRole],
+    10,
+    "Career preference overlap"
+  );
+  if (student.experienceLevel && Number.isFinite(alumni.yearsOfExperience)) {
+    availableWeight += 5;
+    const experiencePoints = alumni.yearsOfExperience >= 5 ? 5 : alumni.yearsOfExperience >= 2 ? 3 : 1;
+    score += experiencePoints;
   }
 
   if (student.location && alumni.location) {
-    availableWeight += 10;
+    availableWeight += 5;
     const studentCity = normalize(student.location).split(",")[0];
     const alumniCity = normalize(alumni.location).split(",")[0];
     if (studentCity === alumniCity) {
-      score += 10;
+      score += 5;
       reasons.push("Same location");
     }
   }
 
+  /*
+   * The optional profile fields above are normalized by available weight so
+   * missing data does not penalize a student. Keep both rankers aligned on
+    * branch, cohort, location, skills, interests, goals, and career direction.
+   */
   return { score: availableWeight ? Math.round((score / availableWeight) * 100) : 0, reasons };
 }
 
@@ -201,7 +231,7 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
     }
 
     const student = await Profile.findOne({ userId: req.userId })
-      .select("graduationYear branch location skills interests experienceLevel jobPreference")
+      .select("graduationYear branch location skills interests careerGoals experienceLevel jobPreference")
       .lean();
     if (!student) return res.status(404).json({ message: "Complete your profile to get alumni recommendations." });
 
@@ -221,7 +251,7 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
   "visibility.isOpenToMentoring": "public",
 })
   .select(
-    "userId bio graduationYear branch college currentCompany currentRole location skills interests careerDomain isOpenToMentoring profilePicture"
+    "userId bio graduationYear branch college currentCompany currentRole location skills interests careerDomain yearsOfExperience isOpenToMentoring profilePicture"
   )
   .populate("userId", "fullName role")
   .lean();
@@ -242,6 +272,10 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
               id: String(req.userId),
               skills: student.skills || [],
               interests: student.interests || [],
+              careerGoals: student.careerGoals || [],
+              branch: student.branch || "",
+              graduationYear: student.graduationYear ?? null,
+              location: student.location || "",
               experienceLevel: student.experienceLevel || "",
               jobPreference: student.jobPreference || "",
             },
@@ -249,8 +283,12 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
               id: String(profile.userId?._id || profile.userId),
               skills: profile.skills || [],
               interests: profile.interests || [],
+              branch: profile.branch || "",
+              graduationYear: profile.graduationYear ?? null,
+              location: profile.location || "",
               careerDomain: profile.careerDomain || "",
               currentRole: profile.currentRole || "",
+              yearsOfExperience: profile.yearsOfExperience ?? null,
               isOpenToMentoring: profile.isOpenToMentoring === true,
             })),
           }),
