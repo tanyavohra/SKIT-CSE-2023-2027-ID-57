@@ -136,6 +136,24 @@ def load_matching_model(model_id: str):
     return SentenceTransformer(model_id)
 
 
+async def preload_matching_model() -> None:
+    model_id = os.getenv("MATCHING_MODEL_ID", "").strip()
+    if not model_id:
+        print("Mentor matching model preload skipped: MATCHING_MODEL_ID is not configured.", flush=True)
+        return
+
+    print(f"Preloading mentor matching model at startup: {model_id}", flush=True)
+    try:
+        await run_in_threadpool(load_matching_model, model_id)
+    except Exception as error:
+        print(f"Mentor matching model preload failed: {type(error).__name__}: {error}", flush=True)
+        raise RuntimeError("Could not load the configured mentor matching model.") from error
+    print("Mentor matching model is ready.", flush=True)
+
+
+app.add_event_handler("startup", preload_matching_model)
+
+
 def profile_text(profile: MatchProfile, *, student: bool) -> str:
     """Build semantic text from fields the profile editor currently collects."""
     if student:

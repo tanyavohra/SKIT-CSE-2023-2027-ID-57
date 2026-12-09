@@ -10,7 +10,7 @@ Set these environment variables in the AI service deployment:
 - `MATCHING_MODEL_ID`: Sentence Transformers model ID to load for mentor matching. The service does not select a model when this is unset.
 - `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`: career chatbot configuration.
 
-The matching model loads on the first `/match` request and is cached in the running process. The selected model files must be downloadable by the service unless they are already in its local model cache.
+When `MATCHING_MODEL_ID` is configured, the service downloads/loads that model during application startup and caches it in the running process. Startup completes only after the model is ready, so the first `/match` request does not need to download or initialize it. The selected model files must be downloadable by the service unless they are already in its local model cache. A model load failure is logged and causes startup to fail clearly.
 
 ## Mentor matching API
 
