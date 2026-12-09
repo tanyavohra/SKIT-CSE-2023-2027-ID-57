@@ -251,6 +251,7 @@ async def match(request: MatchRequest) -> MatchResponse:
 
     model_id = os.getenv("MATCHING_MODEL_ID", "").strip()
     if not model_id:
+        print("Mentor matching unavailable: MATCHING_MODEL_ID is not configured.", flush=True)
         raise HTTPException(status_code=503, detail="Mentor matching model is not configured.")
 
     texts = [profile_text(request.student, student=True)] + [

@@ -315,7 +315,12 @@ router.get("/recommendations", authMiddleware, async (req, res) => {
             .filter(Boolean)
             .slice(0, 20);
         } else {
-          console.warn(`AI mentor matching returned HTTP ${response.status}; using local scoring.`);
+          const detail = typeof result.detail === "string"
+            ? result.detail.replace(/[\r\n]/g, " ").slice(0, 200)
+            : "No error detail returned.";
+          console.warn(
+            `AI mentor matching returned HTTP ${response.status} (${detail}); using local scoring.`
+          );
         }
       } catch (error) {
         console.warn(`AI mentor matching unavailable (${error.name}); using local scoring.`);
