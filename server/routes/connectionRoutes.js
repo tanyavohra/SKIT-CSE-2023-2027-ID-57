@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const authMiddleware = require("../middleware/authMiddleware");
 const Connection = require("../models/Connection");
 const User = require("../models/User");
+const Notification = require("../models/Notification");
 
 const router = express.Router();
 
@@ -109,6 +110,26 @@ router.post("/:userId/request", authMiddleware, async (req, res) => {
       status: "pending",
     });
 
+// Create and deliver a connection request notification.
+try {
+  const notification = await Notification.create({
+    recipient: userId,
+    sender: req.userId,
+    type: "connection_request",
+    title: "New connection request",
+    message: "Someone sent you a connection request.",
+    link: "/directory",
+  });
+
+  req.app.get("io")
+    ?.to(`user:${userId}`)
+    .emit("notification:new", notification.toJSON());
+} catch (notificationError) {
+  console.error(
+    "Connection request notification failed:",
+    notificationError.message
+  );
+}
     res.status(201).json({ message: "Connection request sent" });
   } catch (error) {
     console.error("Send connection request error:", error.message);
@@ -168,6 +189,27 @@ router.post("/:userId/accept", authMiddleware, async (req, res) => {
     if (!connection) {
       return res.status(404).json({ message: "Received request not found" });
     }
+
+// Notify the person who originally sent the request.
+try {
+  const notification = await Notification.create({
+    recipient: connection.requestedBy,
+    sender: req.userId,
+    type: "connection_accepted",
+    title: "Connection request accepted",
+    message: "Your connection request was accepted.",
+    link: "/directory",
+  });
+
+  req.app.get("io")
+    ?.to(`user:${connection.requestedBy}`)
+    .emit("notification:new", notification.toJSON());
+} catch (notificationError) {
+  console.error(
+    "Connection accepted notification failed:",
+    notificationError.message
+  );
+}
 
     res.json({ message: "Connection request accepted" });
   } catch (error) {

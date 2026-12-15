@@ -5,20 +5,27 @@ const { Server } = require("socket.io");
 const User = require("./models/User");
 const Message = require("./models/Message");
 const Connection = require("./models/Connection");
+const Notification = require("./models/Notification");
 
 function initSocket(httpServer) {
   const io = new Server(httpServer, {
-    cors: { origin: process.env.CLIENT_URL || "http://localhost:5173" },
+    cors: {
+      origin: process.env.CLIENT_URL || "http://localhost:5173",
+    },
   });
 
-  // Reject the connection unless it carries a valid JWT.
+  // Authenticate every Socket.IO connection using JWT.
   io.use((socket, next) => {
     try {
       const token = socket.handshake.auth?.token;
-      if (!token) return next(new Error("Authentication required"));
+
+      if (!token) {
+        return next(new Error("Authentication required"));
+      }
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       socket.userId = String(decoded.userId);
+
       next();
     } catch {
       next(new Error("Invalid or expired token"));
@@ -26,7 +33,7 @@ function initSocket(httpServer) {
   });
 
   io.on("connection", (socket) => {
-    // One private room per user.
+    // Private room for each user.
     socket.join(`user:${socket.userId}`);
 
     socket.on("message:send", async ({ to, text } = {}, ack) => {
@@ -54,10 +61,7 @@ function initSocket(httpServer) {
         }
 
         // Only accepted connections can exchange messages.
-        const [user1, user2] = [
-          socket.userId,
-          String(to),
-        ].sort();
+        const [user1, user2] = [socket.userId, String(to)].sort();
 
         const connection = await Connection.exists({
           user1,
@@ -72,6 +76,7 @@ function initSocket(httpServer) {
           });
         }
 
+        // Save the message.
         const msg = await Message.create({
           sender: socket.userId,
           recipient: to,
@@ -80,13 +85,48 @@ function initSocket(httpServer) {
 
         const payload = msg.toJSON();
 
+        // Save a notification for the recipient.
+        let notificationPayload = null;
+
+        try {
+          const notification = await Notification.create({
+            recipient: to,
+            sender: socket.userId,
+            type: "message",
+            title: "New message",
+            message: "You received a new message.",
+            link: "/messages",
+          });
+
+          notificationPayload = notification.toJSON();
+
+          io.to(`user:${to}`).emit(
+            "notification:new",
+            notificationPayload
+          );
+        } catch (notificationError) {
+          console.error(
+            "Message notification creation failed:",
+            notificationError.message
+          );
+        }
+
+        // Deliver the message to the recipient and sender's other sessions.
         io.to(`user:${to}`).emit("message:new", payload);
         socket.to(`user:${socket.userId}`).emit("message:new", payload);
 
-        reply({ ok: true, message: payload });
+        reply({
+          ok: true,
+          message: payload,
+          notification: notificationPayload,
+        });
       } catch (err) {
         console.error("message:send failed:", err.message);
-        reply({ ok: false, message: "Could not send message" });
+
+        reply({
+          ok: false,
+          message: "Could not send message",
+        });
       }
     });
   });
