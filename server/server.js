@@ -8,6 +8,7 @@ const chatbotRoutes = require("./routes/chatbotRoutes");
 const http = require("http");
 const { initSocket } = require("./socket");
 const messageRoutes = require("./routes/messageRoutes");
+const connectionRoutes = require("./routes/connectionRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 require("dotenv").config();
 
@@ -17,6 +18,7 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "12kb" }));
 app.use("/api/messages", messageRoutes);
+app.use("/api/connections", connectionRoutes);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
