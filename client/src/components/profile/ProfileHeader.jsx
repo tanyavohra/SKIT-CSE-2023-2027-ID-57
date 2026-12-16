@@ -197,13 +197,15 @@ export default function ProfileHeader({
                 <Share2 size={18} />
                 Share
               </button>
-              <SettingsMenu
-                isOwn={isOwn}
-                isBlocked={isBlocked}
-                onDeleteAccount={onDeleteAccount}
-                onBlock={onBlock}
-                onUnblock={onUnblock}
-              />
+              {connectionStatus !== CONNECTION_STATUS.BLOCKED_BY_OTHER && (
+                <SettingsMenu
+                  isOwn={isOwn}
+                  isBlocked={isBlocked}
+                  onDeleteAccount={onDeleteAccount}
+                  onBlock={onBlock}
+                  onUnblock={onUnblock}
+                />
+              )}
             </div>
 
             {!isOwn && isConnected && (
