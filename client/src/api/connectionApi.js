@@ -5,7 +5,8 @@ export const CONNECTION_STATUS = {
   PENDING_SENT: "pending_sent",
   PENDING_RECEIVED: "pending_received",
   CONNECTED: "connected",
-  BLOCKED: "blocked",
+  BLOCKED: "blocked", // you blocked them
+  BLOCKED_BY_OTHER: "blocked_by_other", // they blocked you
 };
 
 export async function getConnectionStatus(userId) {
