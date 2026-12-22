@@ -37,7 +37,12 @@ router.get("/status/:userId", authMiddleware, async (req, res) => {
     }
 
     if (connection.status === "blocked") {
-      return res.json({ status: "blocked" });
+      return res.json({
+        status:
+          String(connection.blockedBy) === String(req.userId)
+            ? "blocked"
+            : "blocked_by_other",
+      });
     }
 
     if (connection.status === "accepted") {
@@ -288,6 +293,19 @@ router.post("/:userId/block", authMiddleware, async (req, res) => {
 
     const [user1, user2] = getPair(req.userId, userId);
 
+    const existing = await Connection.findOne({ user1, user2 });
+
+    // Prevent the blocked person from taking over someone else's block.
+    if (
+      existing &&
+      existing.status === "blocked" &&
+      String(existing.blockedBy) !== String(req.userId)
+    ) {
+      return res.status(403).json({
+        message: "You cannot override a block placed by the other user",
+      });
+    }
+
     await Connection.findOneAndUpdate(
       { user1, user2 },
       {
@@ -306,33 +324,3 @@ router.post("/:userId/block", authMiddleware, async (req, res) => {
     res.status(500).json({ message: "Could not block user" });
   }
 });
-
-// Only the user who blocked someone can unblock them.
-router.delete("/:userId/block", authMiddleware, async (req, res) => {
-  try {
-    const { userId } = req.params;
-
-    if (!mongoose.isValidObjectId(userId) || userId === String(req.userId)) {
-      return res.status(400).json({ message: "Invalid user ID" });
-    }
-
-    const [user1, user2] = getPair(req.userId, userId);
-    const result = await Connection.deleteOne({
-      user1,
-      user2,
-      status: "blocked",
-      blockedBy: req.userId,
-    });
-
-    if (!result.deletedCount) {
-      return res.status(404).json({ message: "Blocked user not found" });
-    }
-
-    res.json({ message: "User unblocked successfully" });
-  } catch (error) {
-    console.error("Unblock user error:", error.message);
-    res.status(500).json({ message: "Could not unblock user" });
-  }
-});
-
-module.exports = router;
