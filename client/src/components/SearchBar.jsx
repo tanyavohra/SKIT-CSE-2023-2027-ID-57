@@ -84,7 +84,7 @@ export default function SearchBar() {
       setError("");
       try {
         const data = await searchDirectory(
-          { search: query, ...filters, limit: PREVIEW_LIMIT },
+          { search: query, ...filters, role: "all", limit: PREVIEW_LIMIT },
           controller.signal
         );
         setResults(data.alumni || []);
