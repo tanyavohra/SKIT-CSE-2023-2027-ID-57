@@ -83,7 +83,7 @@ export default function Directory() {
     const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: "" }));
 
-    searchDirectory({ ...applied, page, limit: PAGE_SIZE }, controller.signal)
+    searchDirectory({ ...applied, role: "all", page, limit: PAGE_SIZE }, controller.signal)
       .then((data) =>
         setState({ loading: false, error: "", people: data.alumni || [], pagination: data.pagination })
       )
