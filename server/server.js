@@ -8,7 +8,9 @@ const chatbotRoutes = require("./routes/chatbotRoutes");
 const http = require("http");
 const { initSocket } = require("./socket");
 const messageRoutes = require("./routes/messageRoutes");
+const connectionRoutes = require("./routes/connectionRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
 require("dotenv").config();
 
 const app = express();
@@ -17,12 +19,14 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "12kb" }));
 app.use("/api/messages", messageRoutes);
+app.use("/api/connections", connectionRoutes);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/jobs", jobRoutes);
 app.use("/api/chatbot", chatbotRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // Test route
 
@@ -38,9 +42,11 @@ mongoose.connect(process.env.MONGO_URI)
         const PORT = process.env.PORT || 5000;
 
         const httpServer = http.createServer(app);
-        initSocket(httpServer);
+	const io = initSocket(httpServer);
 
-        httpServer.listen(PORT, () => {
+	app.set("io", io);
+
+	httpServer.listen(PORT, () => {
             console.log(`Server running on http://localhost:${PORT}`);
         });
     })

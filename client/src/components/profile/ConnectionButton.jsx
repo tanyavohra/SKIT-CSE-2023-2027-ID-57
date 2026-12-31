@@ -61,6 +61,7 @@ export default function ConnectionButton({
       );
 
     case CONNECTION_STATUS.BLOCKED:
+    case CONNECTION_STATUS.BLOCKED_BY_OTHER:
       return null;
 
     default:
