@@ -2,6 +2,7 @@
 const express = require("express");
 const User = require("../models/User");
 const authMiddleware = require("../middleware/authMiddleware");
+const Profile = require("../models/Profile");
 
 const router = express.Router();
 
@@ -79,7 +80,7 @@ router.get(
   }
 );
 
-// Approve a user registration
+// Approve a user registration and automatically create a basic profile
 router.patch(
   "/approve/:userId",
   authMiddleware,
@@ -105,8 +106,29 @@ router.patch(
 
       await user.save();
 
+      // Automatically create a basic profile if one doesn't exist
+      await Profile.findOneAndUpdate(
+        { userId: user._id },
+        {
+          $setOnInsert: {
+            userId: user._id,
+            branch: user.branch,
+            graduationYear:
+              user.role === "student"
+                ? user.batchYear
+                : user.graduationYear,
+            department: user.department,
+          },
+        },
+        {
+          upsert: true,
+          new: true,
+          setDefaultsOnInsert: true,
+        }
+      );
+
       return res.status(200).json({
-        message: "User approved successfully",
+        message: "User approved and profile created successfully",
         user: {
           id: user._id,
           fullName: user.fullName,
