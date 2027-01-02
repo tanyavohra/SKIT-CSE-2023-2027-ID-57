@@ -324,3 +324,33 @@ router.post("/:userId/block", authMiddleware, async (req, res) => {
     res.status(500).json({ message: "Could not block user" });
   }
 });
+
+// Only the user who blocked someone can unblock them.
+router.delete("/:userId/block", authMiddleware, async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    if (!mongoose.isValidObjectId(userId) || userId === String(req.userId)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
+
+    const [user1, user2] = getPair(req.userId, userId);
+    const result = await Connection.deleteOne({
+      user1,
+      user2,
+      status: "blocked",
+      blockedBy: req.userId,
+    });
+
+    if (!result.deletedCount) {
+      return res.status(404).json({ message: "Blocked user not found" });
+    }
+
+    res.json({ message: "User unblocked successfully" });
+  } catch (error) {
+    console.error("Unblock user error:", error.message);
+    res.status(500).json({ message: "Could not unblock user" });
+  }
+});
+
+module.exports = router;

@@ -1,7 +1,9 @@
 node_modules/
 .env
-.env.local
+.env.*
+!.env.example
 dist/
-.env.example
 server/seedDemo.js
 server/DEMO_DATA.md
+__pycache__/
+*.pyc
